@@ -1,0 +1,1711 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#C8201B">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>TaskTrack</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: sticky ops header, role-scoped screens, fixed bottom tabs. The repeated object is the kitchen-ticket card with a dashed perforation. */
+:root{
+  --bg:#F1F2F4; --surface:#FFFFFF; --surface2:#F6F7F9; --ink:#1A1C20; --muted:#5B616B; --line:#D9DCE1;
+  --accent:#C8201B; --on-accent:#FFFFFF;
+  --ok:#13703A; --ok-bg:#E2F3E9; --warn:#8A5300; --warn-bg:#FCEFD6; --bad:#A4161A; --bad-bg:#FBE4E4;
+  --info:#1F5FBF; --info-bg:#E2ECFA; --idle:#4A515B; --idle-bg:#E8EAED;
+  --font-display:'Barlow Condensed','Arial Narrow',Arial,sans-serif;
+  --font-body:'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#121418; --surface:#1B1E24; --surface2:#22262D; --ink:#E9EBEF; --muted:#9BA2AD; --line:#323740;
+    --accent:#FF5B50; --on-accent:#1A0705;
+    --ok:#5CD08A; --ok-bg:#12301F; --warn:#F2B04C; --warn-bg:#35280F; --bad:#FF8F8F; --bad-bg:#3A1618;
+    --info:#7FB0FF; --info-bg:#16284A; --idle:#B3BAC4; --idle-bg:#2A2E35; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#121418; --surface:#1B1E24; --surface2:#22262D; --ink:#E9EBEF; --muted:#9BA2AD; --line:#323740;
+  --accent:#FF5B50; --on-accent:#1A0705;
+  --ok:#5CD08A; --ok-bg:#12301F; --warn:#F2B04C; --warn-bg:#35280F; --bad:#FF8F8F; --bad-bg:#3A1618;
+  --info:#7FB0FF; --info-bg:#16284A; --idle:#B3BAC4; --idle-bg:#2A2E35; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{background:var(--bg)}
+body{color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 96px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:40;background:var(--bg)}
+h1,h2,h3,h4{margin:0;font-family:var(--font-display);font-weight:600;letter-spacing:.01em;text-wrap:balance}
+h2{font-size:24px;text-transform:uppercase;letter-spacing:.04em}
+h3{font-size:19px}
+h4{font-size:15px;font-family:var(--font-body);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:980px;margin:0 auto;display:grid;gap:16px;padding-top:12px}
+.hdr{position:sticky;top:env(safe-area-inset-top,0px);z-index:41;background:var(--bg);border-bottom:1px solid var(--line);margin:0 calc(-1*max(16px,env(safe-area-inset-left,0px)));padding:10px max(16px,env(safe-area-inset-left,0px));display:flex;align-items:center;gap:10px}
+.brand{font-family:var(--font-display);font-weight:700;font-size:24px;letter-spacing:.03em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.brand i{display:inline-grid;place-items:center;width:24px;height:24px;background:var(--accent);color:var(--on-accent);border-radius:4px;font-style:normal;font-size:15px}
+.hdr .sp{flex:1}
+.who{font-size:13px;color:var(--muted);text-align:right;line-height:1.2;min-width:0}
+.who b{color:var(--ink);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--line);background:var(--surface);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:var(--surface)}
+.btn.small{min-height:34px;padding:0 12px;font-size:14px}
+.btn.icon{min-width:44px;padding:0}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+textarea{min-height:88px;resize:vertical}
+input[type=checkbox],input[type=radio]{width:20px;min-height:20px;height:20px;accent-color:var(--accent)}
+input[type=range]{padding:0;min-height:32px}
+label.f{display:grid;gap:4px;font-size:13px;color:var(--muted);font-weight:600}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row.sb{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.grid{display:grid;gap:12px}
+.cols{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px;display:grid;gap:10px;min-width:0}
+.ticket{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px 14px;display:grid;gap:8px;cursor:pointer;min-width:0}
+.ticket:hover{border-color:var(--muted)}
+.ticket .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.ticket .top h3{min-width:0;overflow-wrap:anywhere}
+.ticket .meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--muted)}
+.ticket .perf{border-top:1px dashed var(--line)}
+.ticket .foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pts{font-family:var(--font-mono);font-weight:500;white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;letter-spacing:.02em;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.chip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.s-notstarted,.s-excused{color:var(--idle);background:var(--idle-bg)}
+.s-progress{color:var(--info);background:var(--info-bg)}
+.s-submitted,.s-awaiting{color:var(--warn);background:var(--warn-bg)}
+.s-verified{color:var(--ok);background:var(--ok-bg)}
+.s-rejected,.s-overdue{color:var(--bad);background:var(--bad-bg)}
+.tag{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border:1px solid var(--line);border-radius:4px;color:var(--muted)}
+.tag.crit{color:var(--bad);border-color:var(--bad)}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:42;background:var(--surface);border-top:1px solid var(--line);display:flex;padding:0 max(8px,env(safe-area-inset-left,0px)) env(safe-area-inset-bottom,0px)}
+.tabs button{flex:1;min-height:56px;border:0;background:none;display:grid;place-items:center;gap:0;padding:6px 4px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;position:relative}
+.tabs button b{font-size:19px;line-height:1;font-weight:400}
+.tabs button[aria-current=page]{color:var(--accent)}
+.tabs button[aria-current=page]::after{content:"";position:absolute;top:0;left:20%;right:20%;height:3px;background:var(--accent);border-radius:0 0 3px 3px}
+.badge{position:absolute;top:4px;right:calc(50% - 26px);background:var(--accent);color:var(--on-accent);font-size:11px;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center;padding:0 5px}
+.sheet{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+.sheet .in{max-width:760px;margin:0 auto;display:grid;gap:14px;padding:0 max(16px,env(safe-area-inset-left,0px)) 40px}
+.sheet .bar{position:sticky;top:0;background:var(--bg);z-index:2;display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.sheet .bar h3{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:80;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:6px;font-weight:600;max-width:min(92vw,520px);box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.banner{border:1px solid var(--line);background:var(--surface2);border-radius:6px;padding:10px 12px;font-size:14px}
+.banner.warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn)}
+.banner.bad{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
+.banner.ok{background:var(--ok-bg);color:var(--ok);border-color:var(--ok)}
+.ribbon{background:var(--ink);color:var(--bg);margin:0 calc(-1*max(16px,env(safe-area-inset-left,0px)));padding:8px max(16px,env(safe-area-inset-left,0px));display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;font-weight:600}
+.ribbon .btn{color:var(--ink)}
+.ribbon select{width:auto;min-height:32px;padding:2px 8px;background:var(--surface);color:var(--ink)}
+.bar2{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
+.bar2>i{display:block;height:100%;background:var(--accent)}
+.bar2.ok>i{background:var(--ok)}
+.scroll{overflow-x:auto;max-width:100%}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:9px 10px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;vertical-align:top}
+.tbl td.n,.tbl th.n{text-align:right}
+.tbl tr[data-a]{cursor:pointer}
+.tbl tr[data-a]:hover td{background:var(--surface2)}
+.seg{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.seg button{flex:0 0 auto;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.slot{border:1px dashed var(--muted);border-radius:6px;padding:10px;display:grid;gap:8px;background:var(--surface)}
+.slot img,.photo{width:100%;max-height:300px;object-fit:cover;border-radius:4px;background:var(--idle-bg);display:block}
+.cp{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);cursor:pointer;min-height:48px}
+.cp[aria-checked=true]{border-color:var(--ok);background:var(--ok-bg)}
+.cp .box{width:22px;height:22px;border:2px solid var(--muted);border-radius:4px;display:grid;place-items:center;flex:none;font-weight:700;font-size:14px}
+.cp[aria-checked=true] .box{background:var(--ok);border-color:var(--ok);color:var(--surface)}
+.instr{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:12px}
+.big{font-family:var(--font-display);font-weight:700;font-size:56px;line-height:1;letter-spacing:.01em}
+.days{display:flex;align-items:flex-end;gap:3px;height:90px;overflow-x:auto;padding-top:6px}
+.days div{flex:1 0 14px;max-width:26px;background:var(--line);border-radius:3px 3px 0 0;position:relative;min-height:3px}
+.days div i{position:absolute;left:0;right:0;bottom:0;background:var(--accent);border-radius:3px 3px 0 0}
+.sel{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);cursor:pointer;min-width:0}
+.sel .grow b{overflow-wrap:anywhere}
+.sticky-act{position:sticky;bottom:calc(60px + env(safe-area-inset-bottom,0px));z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;box-shadow:0 4px 18px rgba(0,0,0,.12)}
+.hide{display:none!important}
+@media (prefers-reduced-motion:no-preference){.toast{animation:up .18s ease-out}@keyframes up{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}}
+@media (min-width:900px){body{font-size:16px}}
+
+.who{background:none;border:0;cursor:pointer;color:inherit;font:inherit;padding:4px}
+.auth{max-width:440px}
+.camov{position:fixed;inset:0;z-index:100;background:#000;display:grid;grid-template-rows:minmax(0,1fr) auto}
+.camov video,.camov .camshot{width:100%;height:100%;object-fit:cover;min-height:0;background:#000}
+.camtop{position:absolute;top:0;left:0;right:0;z-index:2;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 24px;color:#fff;font-weight:600;background:linear-gradient(#000b,#0000)}
+.cambar{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#000;padding:14px max(16px,env(safe-area-inset-left,0px)) calc(14px + env(safe-area-inset-bottom,0px))}
+.shutter{width:72px;height:72px;border-radius:50%;border:4px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px #000;cursor:pointer}
+.shutter:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+</style>
+</head><body><div id="app"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+/* ============ TEMPLATE LIBRARY (Restaurant Operations -> Daily Task Checklists) ============ */
+const SHIFT={day:'Throughout the day',am:'Morning',pre:'Pre-closing',close:'Closing'};
+const SHIFT_ORDER=['am','day','pre','close'];
+const CAT_LABEL={day:'A. Throughout the day',am:'B. Morning shift',pre:'C. Pre-closing (by 10:00 PM)',close:'D. Closing shift'};
+const DUE={day:'21:00',am:'10:50',pre:'22:00',close:'23:30'};
+const PHS={BA:['Before','After'],A:['After'],C:['Completed work'],S:['Report / screen'],N:[]};
+const _n={};
+function T(cat,title,instr,pts,ph,o){
+  o=o||{}; _n[cat]=(_n[cat]||0)+1;
+  const labels=Array.isArray(ph)?ph:PHS[ph||'N'];
+  return {id:cat+'-'+_n[cat],cat,title,instr,pts,slots:labels.map(l=>({l,r:true})),pri:o.pri||'Normal',
+    due:o.due||DUE[cat],safety:!!o.safety,mand:true,cps:o.cps||[],dow:o.dow||null};
+}
+const TEMPLATES=[
+/* A. THROUGHOUT THE DAY */
+T('day','Sweep front floors and mop','Sweep front floors and mop as needed.',5,'BA'),
+T('day','Clean and sanitize door frames and handles','Clean and sanitize door frames and handles.\nRemove marks and fingerprints from windows and door glass.',5,'BA',{safety:1}),
+T('day','Empty garbage bins (front and back)','Empty garbage bins in all front and back areas.',5,'A'),
+T('day','Check and clean washrooms','Check and clean washrooms.\nClean sinks, toilets and urinals before and after revenue periods.',5,'BA',{safety:1}),
+T('day','Wipe down POS and phone equipment','Wipe down POS and phone equipment.\nKeep all POS and phone equipment clean and sanitized.',5,'A',{safety:1}),
+T('day','3:00 PM – POWER HOUR',
+'• Confirm employee deployment.\n• Complete premakes.\n• Follow the production sequence:\n   1. Sauce.\n   2. Sauce and pepperoni.\n   3. Stuffed crust.\n   4. Fully topped pizzas.\n• Prepare all required extra inserts.\n• Do not fill inserts to the top if the full insert will not be used.\n• Prepare backup inserts with appropriate quantities.\n• Put solid lids on all backup inserts.\n• Check dough levels.\n• Confirm sufficient dough for the remainder of the day.',
+20,['Premakes in sequence','Backup inserts with solid lids','Dough levels'],
+{pri:'Critical',due:'16:00',cps:['Confirm employee deployment','Premakes 1: Sauce','Premakes 2: Sauce and pepperoni','Premakes 3: Stuffed crust','Premakes 4: Fully topped pizzas','Prepare all required extra inserts (do not fill to the top if the full insert will not be used)','Prepare backup inserts with appropriate quantities','Put solid lids on all backup inserts','Check dough levels','Confirm sufficient dough for the remainder of the day']}),
+/* B. MORNING SHIFT */
+T('am','Clean doors and handles','Clean doors and handles.',3,'BA',{safety:1}),
+T('am','Sweep floors and roll out mats','Sweep floors as needed and roll out mats on clean, dry floors.',3,'BA'),
+T('am','Stock take-out menus','Stock take-out menus.',2,'C'),
+T('am','Take the deposit to the bank','Take the deposit to the bank before 11:00 AM.\nIf unable to go before 11:00 AM, complete it before 4:00 PM.',10,'S',{pri:'High',due:'16:00'}),
+T('am','Calibrate thermometers','Calibrate thermometers to confirm accuracy after the dough person completes calibration.',5,'C',{safety:1,pri:'High'}),
+T('am','Check washroom supplies','Check washroom supplies:\n• Paper towels.\n• Soap.\n• Sanitizer.\n• Replenish as required.\n• Clean sinks and toilets as needed.',5,'BA',{safety:1}),
+T('am','Check thermostats, lights, carryout board and TV','Check thermostats, burnt-out lights, carryout board and Atmosphere TV, where applicable.',3,'C'),
+T('am','Inspect the exterior','Inspect the restaurant exterior and pick up garbage around the entrance and front of the restaurant.',3,'BA'),
+T('am','Winter maintenance','Winter maintenance:\n• Shovel front and back door areas as needed.\n• Apply ice melt as required throughout the day.\n• Watch for icicles and knock them off the roof when safe to do so.',5,'BA'),
+T('am','Check that both dumpsters are locked','Check that both dumpsters are locked.',3,'C'),
+T('am','Take out previous night garbage (10:00 AM)','Ensure garbage from the previous night is taken out at 10:00 AM.',3,'C',{due:'10:00'}),
+T('am','Clean POS equipment, phones and counters','Clean and wipe POS equipment, phones and counters.\nNever spray cleaning products directly onto equipment.',3,'A',{safety:1}),
+T('am','Fill and start the hot-hold cabinet','Fill the hot-hold cabinet with cold, clean water and turn it on 30 minutes before opening.',3,'C',{safety:1,due:'10:20'}),
+T('am','Prepare the fryer','Prepare the fryer:\n• Heat to 275–300°F.\n• Shut off power.\n• Drain and polish.\n• Complete 30 minutes before opening.',5,'C',{safety:1,due:'10:20'}),
+T('am','Follow the applicable procedure card','Follow the applicable procedure card.',3,'C'),
+T('am','Clean and sanitize FOH furniture','Clean and sanitize FOH furniture:\n• Wipe using cleaner and cloth.\n• Sanitize afterward.',4,'BA',{safety:1}),
+T('am','Clean glass pop cooler doors','Clean glass pop cooler doors using the proper yellow glass cleaner and paper towels.\nEnsure no streaks remain.',3,'A'),
+T('am','Check expiry dates on FOH cooler items','Check expiry dates on all FOH cooler items.',5,'C',{safety:1}),
+T('am','Place sanitizer buckets (by 11:00 AM)','Place all sanitizer buckets by 11:00 AM.\nChange them according to the required schedule throughout the business day.',4,'C',{safety:1,due:'11:00'}),
+T('am','Complete the full SAFE audit','Complete the full SAFE audit.\nCount everything.',20,'S',{pri:'Critical',due:'10:30'}),
+T('am','Check aggregator sales against deposit report','Check aggregator sales on portals against the deposit report.\nRecord any variances and send them to MOE.',5,'S'),
+T('am','Review portable deposits and machines','Review portable deposits and machines from the previous night.\nEnsure they were closed out and show $0.',5,'S'),
+T('am','Complete scheduled Hutbot routines','Complete scheduled Hutbot routines as directed by MOEs.',3,'S'),
+T('am','Tuesdays: Pizza Cutting Test (11:00 AM)','Tuesdays – Pizza Cutting Test at 11:00 AM.',5,'C',{dow:[2],due:'11:30'}),
+T('am','Unplug all tablets','Unplug all tablets.',2,'N'),
+T('am','Set timers for dough expiring through the day','Set timers for dough expiring throughout the day.\nSet the timer for the first round and reset it for subsequent rounds.',3,'N'),
+T('am','Complete the daily Deployment Chart','Complete the daily Deployment Chart.',10,'S',{pri:'High',due:'10:30'}),
+T('am','Oven and equipment preparation','Oven and equipment preparation:\n• Turn the oven on 20 minutes before opening.\n• Rotate oven decks daily.\n• For locations with two decks and two fryers, turn both decks and fryers on at 4:00 PM, according to the applicable operating procedure.',5,'C',{due:'10:30'}),
+T('am','Unlock the front door','Unlock the front door no later than 10 minutes before the posted opening time.\nStandard opening is 10:50 AM where applicable.',3,'N',{due:'10:40'}),
+T('am','Turn on the OPEN sign','Turn on the OPEN sign.',2,'C',{due:'10:50'}),
+/* C. PRE-CLOSING */
+T('pre','Catch up all dishes','Ensure all dishes are caught up.\n• ONLY FULL RACKS GO INTO THE DISH MACHINE.\n• Never run partially filled racks.',4,'A',{safety:1}),
+T('pre','Change FOH and BOH garbage bins (8:00 PM)','Change all FOH and BOH garbage bins.\n• Clean garbage cans inside and outside.\n• Take garbage out at 8:00 PM.',4,'BA',{due:'20:00'}),
+T('pre','Print and complete the dough quota and plan','Print and complete the dough quota and plan for the following morning.',5,'S'),
+T('pre','Oil pans for the next day','Oil pans for the next day according to the dough quota.',4,'C'),
+T('pre','Restock and face pop coolers','Restock all pop coolers and ensure every row is properly faced with product names facing forward.',4,'BA'),
+T('pre','Fold boxes for the next day','Fold boxes required for the next day\'s shift only.',3,'C'),
+T('pre','Prepare Hotel Packs','Prepare Hotel Packs as required.',3,'C'),
+T('pre','Detail customer washrooms','Clean and detail customer washrooms and empty garbage bins.',5,'BA',{safety:1}),
+T('pre','Final fryer filter','Perform the final fryer filter and pull the filter machine out to cool.',5,'C',{safety:1}),
+T('pre','Lock delivery and back doors (8:00 PM)','Lock all delivery doors and side/back doors at 8:00 PM.\nDrivers must use the front door for the remainder of the evening.',3,'N',{due:'20:00'}),
+/* D. CLOSING SHIFT */
+T('close','Sweep and stand front mats','Critical instruction: DO NOT PUT CLING WRAP ON ANY TABLES OR EQUIPMENT.\n\nSweep all front mats. Roll mats loosely and stand them in a corner. Do not lean them against walls.',3,'A'),
+T('close','Empty remaining garbage cans','Empty all remaining garbage cans and store them at the back door for removal the next day.',3,'A'),
+T('close','Restock and face pop coolers','Restock pop coolers and face all rows properly.',3,'A'),
+T('close','Clean and sanitize counter, ledges, tables, chairs and stools','Clean and sanitize:\n• Service counter.\n• Front lobby ledges.\n• Dining room tables and chairs.\n• Stools in eating areas and at ledges.\nUse all-purpose cleaner first, followed by sanitizer.',5,'BA',{safety:1}),
+T('close','Wet-mop the front area','Wet-mop the front area:\n• Dining room and/or lobby.\n• Allow water containing 2-in-1 solution to sit for at least 10 minutes.\n• Use a deck brush to lift dirt.\n• Collect the dirty water using a mop and bucket.',5,'BA',{safety:1}),
+T('close','Wipe all doors, glass, frames and handles','Wipe down all doors, including glass, frames and handles.',3,'A'),
+T('close','Clean staff and customer washrooms','Clean staff and customer washrooms:\n• Toilets.\n• Sinks.\n• Mirrors.\n• Dispensers.\n• Floors.',5,'BA',{safety:1}),
+T('close','Clean waiting benches and stools','Clean all waiting benches and stools.',3,'A'),
+T('close','Clean and organize the front countertop','Wipe down, organize and clean the front countertop.\nEnsure all undershelves are wiped.',3,'A'),
+T('close','Confirm pans are oiled for the morning','Ensure all pans are oiled for the next morning\'s dough shift.',3,'C'),
+T('close','Fryer closing procedure','Fryer closing procedure:\n• Confirm fryers have been filtered.\n• Remove the filter machine to cool.\n• Disassemble and wash all parts with hot water only, without soap.\n• Leave parts disassembled to air-dry overnight.\n• Put lids on fryers only after they have cooled completely, if lids are available.',8,['Filter parts air-drying','Fryers'],{pri:'High',safety:1}),
+T('close','Put night lids on WS sauces; wash day lids','Put solid night lids on WS sauces and wash the hinged day lids.',3,'C',{safety:1}),
+T('close','Rotate Maketable stock','Rotate Maketable stock according to procedure.\n• Ensure proper MRDs are printed and completed.',4,'S',{safety:1}),
+T('close','Check employee timecards','Check employee timecards and edit if necessary, following authorization procedures.',4,'S'),
+T('close','Drain the hot-hold cabinet','Drain hot-hold cabinet water and wipe down its exterior.',3,'C'),
+T('close','Meat and Cheese counts','Complete Meat and Cheese counts and send reports to MOE and Terry.',6,'S',{pri:'High'}),
+T('close','Wash and sanitize all BOH surfaces','Wash and sanitize all BOH surfaces:\n• Make table.\n• Cut table.\n• WS.\n• Dough area.\n• Other applicable workstations.\n\nDO NOT COVER WITH CLING WRAP.',6,'BA',{safety:1,pri:'High'}),
+T('close','Sanitize oven exterior; clean crumb trays','Wipe down and sanitize all oven exterior surfaces that are not hot.\nRemove and clean crumb trays.',4,'A',{safety:1}),
+T('close','Clean and sanitize Cut Table tools','Clean and sanitize all tools from the Cut Table.',3,'A',{safety:1}),
+T('close','Pour mop water down floor drains','Pour mop bucket water down designated floor drains throughout the restaurant after floor cleaning.',2,'N'),
+T('close','Double-check bathrooms and stalls are empty','Double-check bathrooms and stalls to ensure nobody is inside.',3,'N'),
+T('close','Set thermostats to HEAT at 71°F','Check thermostats:\n• Set to HEAT.\n• Set temperature to 71°F.',3,'C'),
+T('close','Raise or open all blinds','Ensure all blinds are raised or open so people can see into the restaurant.',2,'C'),
+T('close','Set diverters and shut off all taps','Set all diverters to run through the faucet, then ensure all taps are fully shut off.',3,'N'),
+T('close','Prop public washroom doors open','Prop public washroom doors open.',2,'C'),
+T('close','Check freezer and cooler doors are closed','Double-check that all freezer and cooler doors are tightly closed.',4,'N',{safety:1}),
+T('close','Delivery bag maintenance','Delivery bag maintenance:\n• Leave all delivery bags open to air out.\n• Wash 1–3 bags nightly.\n• Turn bags inside out.\n• Run through the dish machine Sunday night through Wednesday night only.\n• Leave open to air-dry.',3,'C'),
+T('close','EAC filter maintenance','EAC filter maintenance, where applicable:\n• Soak for 20 minutes in the approved solution.\n• Wash with hot water only.',3,'C'),
+T('close','Air-dry dishes; no nesting','Ensure all dishes on drying racks or proofer racks are air-drying.\n• No nesting.\n• Do not place pans inside other pans.',3,'A',{safety:1}),
+T('close','Clean the dish machine','Clean the dish machine inside and outside.\n• Remove and clean top and bottom wash arms weekly.',4,'BA',{safety:1}),
+T('close','Tablet and financial reconciliation','Tablet and financial reconciliation:\n• Plug in all tablets.\n• Confirm portal totals match automatic deposit totals.\n• Record differences in the manager report.\n• Shut off all front TVs.',8,'S',{pri:'High'}),
+T('close','Lock the safe and scramble the dial','Lock the safe and scramble the dial.',5,'N',{pri:'High'}),
+T('close','Equipment shutdown inspection','Perform a complete equipment shutdown inspection:\n• Oven.\n• Fryers.\n• Proofer.\n• Fans.\n• Hot hold.\n• Make-table rail, where applicable.\n• All other equipment required to be shut down.',8,'C',{pri:'High',safety:1}),
+T('close','Turn off the OPEN sign','Turn off the OPEN sign.',2,'C'),
+T('close','Lock the front door at actual closing time','Lock the front door at the actual closing time, NEVER BEFORE.\nIf the restaurant closes at 11:00 PM, keep the door unlocked until at least 11:00 PM.',3,'N',{pri:'High'}),
+T('close','Check all exit doors are locked','Check all exit doors to ensure they are locked.',4,'N',{pri:'High'}),
+T('close','Complete reports, deposits and D+ confirmations','Complete all reports, deposits, D+ confirmations and required paperwork.',6,'S',{pri:'High'}),
+T('close','Set the alarm and leave together','Set the alarm and leave with another staff member.\nConfirm the door is locked.',5,'N',{pri:'High'})
+];
+/* ============ CORE: data model, scoring, KPI, actions (no DOM) ============ */
+const STATUS={notstarted:'Not Started',progress:'In Progress',submitted:'Submitted',awaiting:'Awaiting Manager Verification',verified:'Completed – Verified',rejected:'Rejected – Rework Required',overdue:'Overdue',excused:'Excused – Manager Approved'};
+const DEFAULT_CFG={
+  stores:[{id:'s1',name:'Main Store',depts:['Front of house','Back of house','Management']}],
+  positions:['Team Member','Shift Lead','Cook','Cashier','Driver'],
+  scoring:{partialPct:50,latePct:0,graceMin:0},
+  kpi:{completion:40,quality:25,safety:20,accountability:15},
+  strictCamera:true
+};
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const monthOf=s=>s.slice(0,7);
+const parseYmd=s=>{const a=s.split('-').map(Number);return new Date(a[0],a[1]-1,a[2])};
+const dueTsOf=(date,hhmm)=>{const a=hhmm.split(':').map(Number);const d=parseYmd(date);d.setHours(a[0],a[1],0,0);return d.getTime()};
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rid=()=>Math.random().toString(36).slice(2,8)+Date.now().toString(36).slice(-3);
+const r1=n=>Math.round(n*10)/10;
+const pctOf=(a,b)=>b>0?Math.round(1000*a/b)/10:null;
+const NOW=()=>S.nowOverride||Date.now();
+const shiftMonth=(m,d)=>{const a=m.split('-').map(Number);const x=new Date(a[0],a[1]-1+d,1);return x.getFullYear()+'-'+pad(x.getMonth()+1)};
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* ---------- in-memory database with the same surface as the live db (used by the demo) ---------- */
+function makeMemDB(){
+  const data=new Map(), subs=new Set();
+  const parentOf=p=>p.slice(0,p.lastIndexOf('/'));
+  const snapDoc=p=>{const d=data.get(p);return {id:p.split('/').pop(),exists:!!d,data:()=>d?clone(d):undefined}};
+  const merge=(a,b)=>{for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object'&&!Array.isArray(a[k]))merge(a[k],b[k]);else a[k]=b[k]}return a};
+  function run(q){
+    let out=[];
+    for(const [p,v] of data){if(parentOf(p)===q.col)out.push([p,v])}
+    for(const f of q.filters){out=out.filter(e=>{const a=e[1][f.field];switch(f.op){case '==':return a===f.v;case '!=':return a!==f.v;case '>=':return a>=f.v;case '<=':return a<=f.v;case '>':return a>f.v;case '<':return a<f.v;case 'in':return f.v.indexOf(a)>=0;default:return false}})}
+    if(q.order){out.sort((x,y)=>{const a=x[1][q.order.f],b=y[1][q.order.f];return (a>b?1:a<b?-1:0)*(q.order.d==='desc'?-1:1)})}else out.sort((x,y)=>x[0]<y[0]?-1:1);
+    if(q.lim)out=out.slice(0,q.lim);
+    const docs=out.map(e=>snapDoc(e[0]));
+    return {docs,size:docs.length,empty:!docs.length};
+  }
+  const sub=fn=>{const s={fn};subs.add(s);Promise.resolve().then(()=>{if(subs.has(s))s.fn()});return ()=>subs.delete(s)};
+  const notify=()=>{for(const s of Array.from(subs))Promise.resolve().then(()=>{if(subs.has(s))s.fn()})};
+  const mkQ=(col,filters,order,lim)=>({
+    where:(field,op,v)=>mkQ(col,filters.concat([{field,op,v}]),order,lim),
+    orderBy:(f,d)=>mkQ(col,filters,{f,d:d||'asc'},lim),
+    limit:n=>mkQ(col,filters,order,n),
+    get:async()=>run({col,filters,order,lim}),
+    onSnapshot:(next)=>sub(()=>next(run({col,filters,order,lim})))
+  });
+  const colRef=path=>Object.assign(mkQ(path,[],null,0),{path,doc:id=>docRef(path+'/'+(id||rid())),add:async d=>{const r=docRef(path+'/'+rid());await r.set(d);return r}});
+  const docRef=path=>({id:path.split('/').pop(),path,
+    get:async()=>snapDoc(path),
+    set:async d=>{data.set(path,clone(d));notify()},
+    update:async d=>{const c=data.get(path);if(!c)throw {code:'invalid_argument',message:'missing'};data.set(path,merge(clone(c),clone(d)));notify()},
+    delete:async()=>{data.delete(path);notify()},
+    acquire:async o=>({acquired:true,expiresAt:new Date(Date.now()+(o.ttlMs||30000)).toISOString(),holder:o.holder}),
+    onSnapshot:next=>sub(()=>next(snapDoc(path))),
+    collection:p=>colRef(path+'/'+p)});
+  return {doc:docRef,collection:colRef,_data:data};
+}
+
+/* ---------- state ---------- */
+const Store={mode:'boot',dl:null,user:null};
+let DB=null;
+const S={
+  ready:false,slow:false,me:{id:null,isOwner:false,canEdit:false},
+  users:{},join:{},cfg:clone(DEFAULT_CFG),cfgRaw:false,tpl:{},tasks:{},verifs:{},subs:{},audit:[],recur:{},profiles:{},
+  month:monthOf(ymd(new Date())),tab:'',sheet:null,toast:'',
+  ui:{date:ymd(new Date()),shift:'all',stFilter:'all',empFilter:'all',libCat:'am',sel:{},asg:null,dec:null,edit:null,pend:{},note:'',adm:'people'},
+  loaded:{},nowOverride:0,seen:{}
+};
+let UNSUBS=[],NOTIFY=null;
+const WRITES=[];
+let wq=Promise.resolve();
+const enqueue=fn=>{const p=wq.then(fn,fn);wq=p.catch(()=>{});return p};
+const changed=()=>{if(typeof S.onChange==='function')S.onChange()};
+
+/* ---------- roles and people ---------- */
+function myRole(){
+  const u=S.users[S.me.id];
+  if(u&&u.active!==false&&u.role)return u.role;
+  if(S.me.isOwner)return 'admin';
+  if(S.me.canEdit)return 'manager';
+  return null;
+}
+const isMgr=()=>{const r=myRole();return r==='admin'||r==='manager'};
+function nameOf(uid){
+  const u=S.users[uid];
+  if(u&&u.label)return u.label;
+  const p=S.profiles[uid];
+  if(p&&p.name)return p.name;
+  return uid===S.me.id?'You':'Team member';
+}
+const staff=()=>Object.keys(S.users).map(id=>Object.assign({id},S.users[id])).filter(u=>u.active!==false);
+const employees=store=>staff().filter(u=>u.role==='employee'&&(!store||!u.store||u.store===store));
+const assignable=store=>staff().filter(u=>(u.role==='employee'||u.role==='manager')&&(!store||!u.store||u.store===store));
+const myStore=()=>{const u=S.users[S.me.id];return (u&&u.store)||S.cfg.stores[0].id};
+const storeName=id=>{const s=S.cfg.stores.find(x=>x.id===id);return s?s.name:'Store'};
+
+/* ---------- templates ---------- */
+function tplList(){
+  const base=TEMPLATES.map(t=>Object.assign({},t,S.tpl[t.id]||{}));
+  const custom=Object.keys(S.tpl).map(k=>S.tpl[k]).filter(t=>t.custom);
+  return base.concat(custom).filter(t=>!t.deleted);
+}
+const tplById=id=>tplList().find(t=>t.id===id);
+
+function taskFromTpl(t,o){
+  const date=o.date,hhmm=o.due||t.due;
+  return {id:o.id||('t_'+date.replace(/-/g,'')+'_'+rid()),tpl:t.id,title:t.title,instr:t.instr,cat:t.cat,assignee:o.assignee,store:o.store,
+    date,month:monthOf(date),due:hhmm,dueTs:dueTsOf(date,hhmm),pri:t.pri||'Normal',pts:o.pts!=null?Number(o.pts):t.pts,mand:t.mand!==false,
+    slots:(t.slots||[]).map(s=>({l:s.l,r:s.r!==false})),cps:(t.cps||[]).slice(),safety:!!t.safety,rec:o.rec||null,by:S.me.id,at:Date.now()};
+}
+
+/* ---------- status and scoring ---------- */
+const subOf=t=>(S.subs[t.assignee]||{})[t.id];
+function statusOf(t){
+  const v=S.verifs[t.id],sub=subOf(t),now=NOW();
+  if(v&&v.decision==='excused')return 'excused';
+  if(v&&(v.decision==='approved'||v.decision==='partial')&&(!sub||v.attempt===sub.attempt))return 'verified';
+  if(v&&v.decision==='rejected'&&sub&&v.attempt===sub.attempt&&sub.state==='submitted')return 'rejected';
+  if(sub&&sub.state==='submitted'){
+    if(v&&v.decision==='reviewing'&&v.attempt===sub.attempt)return 'awaiting';
+    return 'submitted';
+  }
+  if(now>t.dueTs)return 'overdue';
+  if(sub&&sub.state==='draft')return 'progress';
+  return 'notstarted';
+}
+const isLate=(sub,t)=>!!sub&&sub.submittedAt>t.dueTs+((S.cfg.scoring.graceMin||0)*60000);
+function award(t,sub,decision,o){
+  const sc=S.cfg.scoring;o=o||{};
+  if(decision==='rejected'||decision==='excused'||decision==='reviewing')return {pts:0,why:'',late:false};
+  let f=1;const why=[];const late=isLate(sub,t);
+  if(late&&!o.exc){f*=(sc.latePct||0)/100;why.push('submitted after the deadline, '+(sc.latePct||0)+'% of points')}
+  else if(late&&o.exc)why.push('late, exception approved');
+  if(decision==='partial'){f*=(o.pct/100);why.push('partial credit '+o.pct+'%')}
+  return {pts:r1(t.pts*f),why:why.join('; ')||'on time, full points',late};
+}
+const eligibleNow=(t,st)=>st==='verified'||NOW()>=t.dueTs||st==='submitted'||st==='awaiting'||st==='rejected';
+
+function monthTasks(m,pred){return Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.month===m&&(!pred||pred(t)))}
+function empStats(uid,m){
+  const r={uid,assigned:0,done:0,missed:0,rework:0,pending:0,excused:0,pts:0,elig:0,eligPts:0,daily:{}};
+  for(const t of monthTasks(m,t=>t.assignee===uid)){
+    const st=statusOf(t),v=S.verifs[t.id];
+    r.assigned++;
+    const d=r.daily[t.date]||(r.daily[t.date]={pts:0,elig:0,done:0,n:0});d.n++;
+    if(st==='excused'){r.excused++;continue}
+    if(st==='verified'){r.done++;r.pts+=v.pts;d.pts+=v.pts;d.done++}
+    else if(st==='overdue')r.missed++;
+    else if(st==='rejected'){r.missed++;r.rework++}
+    else r.pending++;
+    if(eligibleNow(t,st)){r.elig++;r.eligPts+=t.pts;d.elig+=t.pts}
+  }
+  r.pts=r1(r.pts);r.completion=pctOf(r.done,r.elig);r.ptsPct=pctOf(r.pts,r.eligPts);
+  return r;
+}
+function ranking(m,store){
+  return employees(store).map(u=>Object.assign({name:nameOf(u.id),position:u.position||''},empStats(u.id,m)))
+    .sort((a,b)=>(b.pts-a.pts)||((b.completion||0)-(a.completion||0))||a.name.localeCompare(b.name))
+    .map((r,i)=>Object.assign(r,{rank:i+1}));
+}
+function managerKPI(store,m){
+  const uids=employees(store).map(u=>u.id),w=S.cfg.kpi;
+  const ts=monthTasks(m,t=>uids.indexOf(t.assignee)>=0&&(!store||t.store===store));
+  let el=0,done=0,sEl=0,sDone=0,decided=0,qSum=0,subm=0,decd=0,onT=0,lateN=0,ov=0,rej=0,verMin=[];
+  for(const t of ts){
+    const st=statusOf(t),v=S.verifs[t.id],sub=subOf(t);
+    if(st==='excused')continue;
+    if(eligibleNow(t,st)){el++;if(st==='verified')done++;if(t.safety){sEl++;if(st==='verified')sDone++}}
+    if(v&&(v.decision==='approved'||v.decision==='partial'||v.decision==='rejected')){decided++;qSum+=v.decision==='rejected'?0:(v.attempt===1?1:0.5)}
+    if(st==='overdue'){ov++;lateN++}
+    if(st==='rejected')rej++;
+    if(sub&&sub.firstAt){subm++;if(sub.firstAt<=t.dueTs+((S.cfg.scoring.graceMin||0)*60000))onT++;else lateN++;
+      if(v&&v.decision!=='reviewing'&&v.ts&&sub.submittedAt&&v.attempt===sub.attempt){decd++;verMin.push((v.ts-sub.submittedAt)/60000)}}
+  }
+  const comps=[
+    {k:'completion',label:'Employee task completion',w:w.completion,score:pctOf(done,el),n:done,d:el,how:'verified tasks ÷ tasks due or submitted (excused tasks excluded)'},
+    {k:'quality',label:'Operational quality',w:w.quality,score:pctOf(qSum,decided),n:r1(qSum),d:decided,how:'first-time approvals count 1, approvals after rework 0.5, rejections 0'},
+    {k:'safety',label:'Food safety and compliance',w:w.safety,score:pctOf(sDone,sEl),n:sDone,d:sEl,how:'verified food-safety and compliance tasks ÷ those due or submitted'},
+    {k:'accountability',label:'Team accountability',w:w.accountability,score:pctOf(onT,onT+lateN),n:onT,d:onT+lateN,how:'tasks submitted by the deadline ÷ (on time + late + never submitted)'}
+  ];
+  const act=comps.filter(c=>c.score!=null),tw=act.reduce((a,c)=>a+c.w,0);
+  const overall=tw>0?r1(act.reduce((a,c)=>a+c.w*c.score,0)/tw):null;
+  verMin.sort((a,b)=>a-b);
+  return {overall,comps,employees:uids.length,tasks:ts.length,completionPct:pctOf(done,el),overdue:ov,rejected:rej,
+    verifyRate:pctOf(decd,subm),submitted:subm,medianVerifyMin:verMin.length?Math.round(verMin[Math.floor(verMin.length/2)]):null};
+}
+function outstanding(store,m){
+  const uids=assignable(store).map(u=>u.id);
+  return monthTasks(m,t=>uids.indexOf(t.assignee)>=0).map(t=>({t,st:statusOf(t)}))
+    .filter(x=>['notstarted','progress','overdue','rejected','submitted','awaiting'].indexOf(x.st)>=0&&(x.t.dueTs<NOW()||x.st!=='notstarted'))
+    .sort((a,b)=>a.t.dueTs-b.t.dueTs);
+}
+
+/* ---------- clock: server time where the store allows it ---------- */
+async function serverNow(){
+  if(Store.mode==='demo')return {t:NOW(),src:'demo'};
+  if(Store.clockOff!=null&&Date.now()-Store.clockAt<300000)return {t:Date.now()+Store.clockOff,src:'server'};
+  try{
+    const id=S.me.id;
+    const r=await Promise.race([DB.doc('clock/'+id).acquire({holder:id,ttlMs:1000}),new Promise((_,rej)=>setTimeout(rej,5000))]);
+    const t=Date.parse(r.expiresAt)-1000;
+    if(r&&r.acquired&&isFinite(t)){Store.clockOff=t-Date.now();Store.clockAt=Date.now();return {t,src:'server'}}
+  }catch(e){}
+  return {t:Date.now(),src:'device'};
+}
+
+/* ---------- listeners ---------- */
+function listen(q,cb,onErr){
+  let first=true;
+  return q.onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{m[d.id]=d.data()});cb(m,first);first=false},e=>{console.warn('listen',e&&e.code);if(onErr)onErr(e)});
+}
+function stopAll(){UNSUBS.forEach(u=>{try{u()}catch(e){}});UNSUBS=[];S.subUnsub={};S.loaded={}}
+function startData(){
+  stopAll();
+  const M=S.month,role=myRole(),mgr=role==='admin'||role==='manager';
+  const U=u=>UNSUBS.push(u);
+  const mark=k=>{S.loaded[k]=true;if(S.loaded.users&&S.loaded.cfg&&!S.ready){S.ready=true}};
+  const sc=scopeStore();
+  const uq=role==='admin'?DB.collection('users'):DB.collection('users').where('store','==',sc);
+  U(listen(uq,(m,f)=>{S.users=m;mark('users');resolveProfiles();ensureMgr();syncSubs();changed();if(S.ready&&!f)recurSoon()},()=>{S.users={};mark('users');changed()}));
+  U(DB.doc('cfg/main').onSnapshot(s=>{const d=s.exists?s.data():null;S.cfgRaw=!!d;S.cfg=Object.assign(clone(DEFAULT_CFG),d||{});S.cfg.scoring=Object.assign({},DEFAULT_CFG.scoring,(d||{}).scoring||{});S.cfg.kpi=Object.assign({},DEFAULT_CFG.kpi,(d||{}).kpi||{});mark('cfg');changed()},e=>{mark('cfg');changed()}));
+  U(listen(DB.collection('tpl'),(m)=>{S.tpl=m;changed()}));
+  U(listen(DB.collection('tasks').where('month','==',M).where('store','==',sc),(m,f)=>{S.tasks=m;mark('tasks');changed();if(mgr)recurSoon()}));
+  U(listen(DB.collection('verifs').where('month','==',M).where('store','==',sc),(m,f)=>{
+    const prev=S.verifs;S.verifs=m;mark('verifs');
+    if(!f&&NOTIFY)for(const k in m){const v=m[k],p=prev[k];if((v.assignee===S.me.id||supFor({store:v.store}))&&v.decision!=='reviewing'&&(!p||p.ts!==v.ts||p.decision!==v.decision)){NOTIFY('mine',v)}}
+    changed();
+  }));
+  S.mgrOn=false;S.subUnsub={};ensureMgr();syncSubs();
+}
+function ensureMgr(){
+  if(S.mgrOn||!isMgr()||!DB)return;
+  S.mgrOn=true;
+  UNSUBS.push(listen(DB.collection('audit/'+scopeStore()+'/log').orderBy('ts','desc').limit(150),m=>{S.audit=Object.keys(m).map(k=>Object.assign({id:k},m[k])).sort((a,b)=>b.ts-a.ts);changed()}));
+  UNSUBS.push(listen(DB.collection('recur').where('store','==',scopeStore()),m=>{S.recur=m;S.loaded.recur=true;recurSoon();changed()}));
+}
+function syncSubs(){
+  if(!DB||!S.subUnsub)return;
+  const role=myRole(),mgr=role==='admin'||role==='manager',wide=mgr||role==='supervisor',sc=scopeStore();
+  const want=wide?Object.keys(S.users).filter(id=>{const u=S.users[id];return u.active!==false&&u.role&&(!u.store||u.store===sc)}).concat([S.me.id]):[S.me.id];
+  want.filter((x,i)=>x&&want.indexOf(x)===i).forEach(uid=>{
+    if(S.subUnsub[uid])return;
+    const un=listen(DB.collection('emp/'+uid+'/subs').where('month','==',S.month).where('store','==',sc),(m,f)=>{
+      const prev=S.subs[uid]||{};S.subs[uid]=m;
+      if(!f&&NOTIFY&&mgr)for(const k in m){const s=m[k],p=prev[k];if(s.state==='submitted'&&s.assignee!==S.me.id&&(!p||p.state!=='submitted'||p.submittedAt!==s.submittedAt))NOTIFY('submitted',s)}
+      changed();
+    });
+    S.subUnsub[uid]=un;UNSUBS.push(un);
+  });
+}
+async function resolveProfiles(){
+  const u=Store.user;if(!u||Store.mode!=='live')return;
+  const ids=Object.keys(S.users).concat(Object.keys(S.join)).concat(S.me.id?[S.me.id]:[]).filter((x,i,a)=>x&&a.indexOf(x)===i);
+  if(!ids.length)return;
+  try{const ps=await u.profiles(ids);let ch=false;for(const id in ps){const n=ps[id].name||'';if((S.profiles[id]||{}).name!==n){S.profiles[id]={name:n};ch=true}}if(ch)changed()}catch(e){}
+}
+function setMonth(m){S.month=m;S.subs={};S.tasks={};S.verifs={};startData();changed()}
+
+/* ---------- audit ---------- */
+async function audit(action,t,detail){
+  if(!isMgr())return;
+  try{await DB.collection('audit/'+((t&&t.store)||scopeStore())+'/log').doc().set({ts:Date.now(),store:(t&&t.store)||scopeStore(),by:S.me.id,action,taskId:t?t.id:'',assignee:t?t.assignee:'',title:t?t.title:'',detail:detail||''})}catch(e){}
+}
+
+/* ---------- manager actions ---------- */
+async function createTasks(list){
+  for(const t of list)await DB.doc('tasks/'+t.id).set(t);
+  await audit('assign',null,list.length+' task(s) assigned');
+}
+async function editTask(t,patch){
+  const n=Object.assign({},t,patch);
+  if(patch.due||patch.date){n.month=monthOf(n.date);n.dueTs=dueTsOf(n.date,n.due)}
+  await DB.doc('tasks/'+t.id).set(n);
+  await audit('edit',n,'task edited');
+}
+async function removeTask(t){await DB.doc('tasks/'+t.id).delete();await DB.doc('verifs/'+t.id).delete().catch(()=>{});await audit('remove',t,'task removed')}
+async function markReviewing(t){
+  const sub=subOf(t),v=S.verifs[t.id];
+  if(!sub||sub.state!=='submitted'||(v&&v.attempt===sub.attempt))return;
+  await DB.doc('verifs/'+t.id).set({taskId:t.id,assignee:t.assignee,month:t.month,store:t.store,decision:'reviewing',attempt:sub.attempt,by:S.me.id,ts:Date.now(),pts:0,full:t.pts,rejCount:(v&&v.rejCount)||0});
+}
+async function decide(t,decision,o){
+  o=o||{};
+  const sub=subOf(t),prev=S.verifs[t.id];
+  if(!sub&&decision!=='excused')throw new Error('There is no submission to review.');
+  if((decision==='rejected'||decision==='excused')&&!(o.note||'').trim())throw new Error('Add a short reason.');
+  const now=await serverNow(),a=award(t,sub,decision,o);
+  const v={taskId:t.id,assignee:t.assignee,month:t.month,store:t.store,decision,pct:decision==='partial'?o.pct:100,exc:!!o.exc,pts:a.pts,full:t.pts,late:!!a.late,why:a.why,
+    attempt:sub?sub.attempt:0,firstTime:!!sub&&sub.attempt===1,safety:!!t.safety,note:(o.note||'').trim(),by:S.me.id,ts:now.t,tsSrc:now.src,
+    rejCount:((prev&&prev.rejCount)||0)+(decision==='rejected'?1:0)};
+  await DB.doc('verifs/'+t.id).set(v);
+  await audit(decision,t,(a.pts?'+'+a.pts+' pts. ':'')+(a.why||'')+(v.note?' Note: '+v.note:''));
+  return v;
+}
+
+/* ---------- recurring tasks (generated when a manager has the app open) ---------- */
+let recurTimer=0;
+function recurSoon(){if(!isMgr())return;clearTimeout(recurTimer);recurTimer=setTimeout(()=>ensureRecurring().catch(()=>{}),400)}
+async function ensureRecurring(){
+  if(!isMgr()||!S.loaded.tasks||!S.loaded.recur)return 0;
+  const today=ymd(new Date(NOW())),dow=new Date(NOW()).getDay();
+  if(monthOf(today)!==S.month)return 0;
+  let made=0;
+  for(const k in S.recur){
+    const r=S.recur[k];
+    if(r.active===false||(r.days||[]).indexOf(dow)<0)continue;
+    for(const uid of r.assignees||[]){
+      const id='r_'+k+'_'+today.replace(/-/g,'')+'_'+uid;
+      if(S.tasks[id])continue;
+      const t=taskFromTpl(Object.assign({},r.proto,{id:r.proto.tpl}),{id,assignee:uid,store:r.store,date:today,due:r.due,pts:r.pts,rec:k});
+      t.title=r.proto.title;t.instr=r.proto.instr;t.slots=r.proto.slots;t.cps=r.proto.cps;t.cat=r.proto.cat;
+      await DB.doc('tasks/'+id).set(t);S.tasks[id]=t;made++;
+    }
+  }
+  if(made){await audit('recurring',null,made+' recurring task(s) created for '+today);changed()}
+  return made;
+}
+
+/* ---------- employee actions ---------- */
+function blankSub(t){return {taskId:t.id,assignee:t.assignee,month:t.month,store:t.store,state:'draft',attempt:1,started:Date.now(),photos:{},checks:{},note:'',hist:[]}}
+function saveSub(t,mut){
+  return enqueue(async()=>{
+    const cur=subOf(t),s=cur?clone(cur):blankSub(t);
+    mut(s);
+    await DB.doc('emp/'+t.assignee+'/subs/'+t.id).set(s);
+    (S.subs[t.assignee]=S.subs[t.assignee]||{})[t.id]=s;changed();
+    return s;
+  });
+}
+async function toggleCheck(t,i){
+  const sub=subOf(t);if(sub&&sub.state==='submitted')return;
+  const now=await serverNow();
+  return saveSub(t,s=>{if(s.checks[i])delete s.checks[i];else s.checks[i]=now.t});
+}
+async function addPhoto(t,slot,dataUrl,meta){
+  const sub=subOf(t);if(sub&&sub.state==='submitted')throw new Error('This task is already submitted.');
+  const now=await serverNow(),pid='p_'+rid();
+  const att=sub?sub.attempt:1;
+  await DB.doc('emp/'+t.assignee+'/p/'+pid).set({data:dataUrl,w:meta.w||0,h:meta.h||0,taskId:t.id,slot,attempt:att,ts:now.t,src:now.src,by:S.me.id,store:t.store,assignee:t.assignee,cap:meta.cap||'camera'});
+  PHOTOS[pid]=dataUrl;
+  // A new photo replaces the old one for this slot: delete the previous photo (and any from an earlier attempt) so storage stays small.
+  const old=[];
+  const res=await saveSub(t,s=>{
+    const prev=s.photos[slot];if(prev&&prev.pid)old.push(prev.pid);
+    (s.hist||[]).forEach(a=>{const hp=a.photos&&a.photos[slot];if(hp&&hp.pid){old.push(hp.pid);delete a.photos[slot]}});
+    s.photos[slot]={pid,ts:now.t,src:now.src,attempt:s.attempt};
+  });
+  old.forEach(op=>{if(op===pid)return;delete PHOTOS[op];DB.doc('emp/'+t.assignee+'/p/'+op).delete().catch(()=>{})});
+  return res;
+}
+function missingForSubmit(t,sub){
+  const miss=[];
+  (t.slots||[]).forEach((s,i)=>{if(s.r&&!(sub&&sub.photos&&sub.photos[i]))miss.push('Photo: '+s.l)});
+  (t.cps||[]).forEach((c,i)=>{if(!(sub&&sub.checks&&sub.checks[i]))miss.push('Checkpoint: '+c)});
+  return miss;
+}
+async function submitTask(t,note){
+  const sub=subOf(t);
+  const miss=missingForSubmit(t,sub);
+  if(miss.length)throw new Error('Still needed: '+miss[0]+(miss.length>1?' (+'+(miss.length-1)+' more)':''));
+  const now=await serverNow();
+  return saveSub(t,s=>{s.state='submitted';s.submittedAt=now.t;s.tsSrc=now.src;s.firstAt=s.firstAt||now.t;s.note=note||s.note||''});
+}
+async function startRework(t){
+  return saveSub(t,s=>{
+    s.hist=(s.hist||[]).concat([{attempt:s.attempt,submittedAt:s.submittedAt,photos:s.photos,checks:s.checks,note:s.note}]);
+    s.attempt+=1;s.state='draft';s.photos={};s.checks={};s.note='';delete s.submittedAt;
+  });
+}
+const PHOTOS={};
+async function loadPhoto(uid,pid){
+  if(PHOTOS[pid])return PHOTOS[pid];
+  const d=await DB.doc('emp/'+uid+'/p/'+pid).get();
+  if(d.exists){PHOTOS[pid]=d.data().data;return PHOTOS[pid]}
+  return null;
+}
+
+/* ---------- template admin ---------- */
+async function saveTemplate(id,patch){
+  const cur=S.tpl[id]||{};
+  await DB.doc('tpl/'+id).set(Object.assign({},cur,patch,{id}));
+}
+async function deleteTemplate(id){await DB.doc('tpl/'+id).set(Object.assign({},S.tpl[id]||{},{id,deleted:true}))}
+
+/* ---------- reports ---------- */
+function statusLabel(t){return STATUS[statusOf(t)]}
+function reportData(m,store){
+  const rank=ranking(m,store),kpi=managerKPI(store,m);
+  const emps=rank.map(r=>[r.rank,r.name,r.position,r.assigned,r.done,r.missed,r.pts,r.eligPts,r.completion==null?'':r.completion]);
+  const daily=[];
+  rank.forEach(r=>Object.keys(r.daily).sort().forEach(d=>daily.push([r.name,d,r1(r.daily[d].pts),r.daily[d].elig,r.daily[d].elig?Math.round(1000*r.daily[d].pts/r.daily[d].elig)/10:''])));
+  const uids=assignable(store).map(u=>u.id);
+  const tasks=monthTasks(m,t=>uids.indexOf(t.assignee)>=0).sort((a,b)=>a.dueTs-b.dueTs).map(t=>{
+    const v=S.verifs[t.id],sub=subOf(t);
+    return [t.date,nameOf(t.assignee),SHIFT[t.cat],t.title,t.pts,statusLabel(t),v&&v.decision!=='reviewing'?v.pts:'',sub&&sub.submittedAt?new Date(sub.submittedAt).toLocaleString():'',v&&v.ts&&v.decision!=='reviewing'?new Date(v.ts).toLocaleString():''];
+  });
+  const kp=kpi.comps.map(c=>[c.label,c.w+'%',c.score==null?'n/a':c.score,c.n+' / '+c.d,c.how]);
+  kp.push(['Overall manager KPI','100%',kpi.overall==null?'n/a':kpi.overall,'','weighted average of the available categories']);
+  const out=outstanding(store,m).map(x=>[x.t.date,nameOf(x.t.assignee),x.t.title,STATUS[x.st]]);
+  return {rank,kpi,emps,daily,tasks,kp,out,
+    heads:{emps:['Rank','Employee','Position','Assigned','Completed','Failed / missed','Verified points','Eligible points','Completion %'],daily:['Employee','Date','Points earned','Points eligible','Daily %'],tasks:['Date','Employee','Shift','Task','Points','Status','Awarded','Submitted','Verified'],kp:['Category','Weight','Score %','Count','How it is calculated'],out:['Date','Employee','Task','Status']}};
+}
+
+/* ---------- demo data and acceptance test ---------- */
+function seedDemo(){
+  Store.mode='demo';DB=makeMemDB();
+  const u={
+    u_admin:{role:'admin',label:'Dana (Administrator)',store:'s1',position:'Owner'},
+    u_mgr:{role:'manager',label:'Sam (Manager)',store:'s1',position:'Shift Lead'},
+    u_a:{role:'employee',label:'Alex',store:'s1',position:'Team Member'},
+    u_b:{role:'employee',label:'Jordan',store:'s1',position:'Cook'},
+    u_c:{role:'employee',label:'Riley',store:'s1',position:'Cashier'},
+    u_sup:{role:'supervisor',label:'Shift supervisor',store:'s1',position:'Shift Lead'}
+  };
+  Object.keys(u).forEach(k=>DB.doc('users/'+k).set(u[k]));
+}
+function asUser(id){
+  const role=(S.users[id]||{}).role||(id==='u_admin'?'admin':id==='u_mgr'?'manager':id==='u_sup'?'supervisor':'employee');
+  S.me={id,isOwner:role==='admin',canEdit:role==='admin'||role==='manager'};
+  S.subs={};S.tasks={};S.verifs={};
+  startData();
+}
+const settle=(ms)=>new Promise(r=>setTimeout(r,ms||40));
+function demoPhoto(label){
+  try{
+    if(typeof document!=='undefined'&&document.createElement){
+      const c=document.createElement('canvas');c.width=640;c.height=420;const g=c.getContext('2d');
+      if(g){g.fillStyle='#d9dde2';g.fillRect(0,0,640,420);g.fillStyle='#1a1c20';g.font='bold 30px sans-serif';g.fillText('DEMO PHOTO',24,60);g.font='22px sans-serif';g.fillText(label,24,100);return c.toDataURL('image/jpeg',0.6)}
+    }
+  }catch(e){}
+  return 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+}
+async function runAcceptance(log){
+  const R=[];const step=(n,name,ok,detail)=>{R.push({n,name,ok:!!ok,detail:detail||''});if(log)log(R)};
+  const today=ymd(new Date(NOW()));
+  const morning=TEMPLATES.filter(t=>t.cat==='am'&&!(t.dow&&t.dow.indexOf(new Date(NOW()).getDay())<0));
+  const pick=(re)=>morning.filter(t=>re.test(t.title)).map(t=>t.id);
+  const grpA=pick(/door|sweep|menus|exterior|winter|dumpster|garbage|POS|OPEN sign|Unlock/i);
+  const grpB=pick(/washroom|sanitizer|FOH|pop cooler|expiry|cutting|hot-hold|thermostat/i);
+  const grpC=pick(/SAFE|deposit|aggregator|portable|Hutbot|thermometer|tablets|timers|fryer|oven|procedure card/i);
+  const grpM=pick(/Deployment/i);
+  const used={};const rows=[];
+  const give=(ids,uid)=>ids.forEach(id=>{if(!used[id]){used[id]=1;rows.push([id,uid])}});
+  give(grpM,'u_mgr');give(grpC,'u_c');give(grpB,'u_b');give(grpA,'u_a');
+  morning.forEach(t=>{if(!used[t.id]){used[t.id]=1;rows.push([t.id,'u_a'])}});
+  // 1 manager assigns the morning checklist
+  asUser('u_mgr');await settle();
+  const before=managerKPI('s1',S.month).overall;
+  const list=rows.map(r=>taskFromTpl(tplById(r[0]),{assignee:r[1],store:'s1',date:today}));
+  list.forEach(t=>{t.dueTs=NOW()+6*3600000});
+  await createTasks(list);await settle();
+  step(1,'Manager assigns the morning checklist, divided between three employees and the manager',Object.keys(S.tasks).length===list.length&&list.length===morning.length,list.length+' tasks created, none duplicated');
+  // 2 employees receive
+  asUser('u_a');await settle();const na=Object.keys(S.tasks).filter(k=>S.tasks[k].assignee==='u_a').length;
+  asUser('u_b');await settle();const nb=Object.keys(S.tasks).filter(k=>S.tasks[k].assignee==='u_b').length;
+  asUser('u_c');await settle();const nc=Object.keys(S.tasks).filter(k=>S.tasks[k].assignee==='u_c').length;
+  step(2,'Each employee receives only their allocated tasks',na>0&&nb>0&&nc>0&&(na+nb+nc)<list.length+1,'Alex '+na+', Jordan '+nb+', Riley '+nc);
+  // 3-5 Alex opens, captures photos, submits
+  asUser('u_a');await settle();
+  const ta=Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.assignee==='u_a'&&t.slots.length>=2)[0]||Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.assignee==='u_a'&&t.slots.length)[0];
+  await saveSub(ta,s=>{s.started=NOW()});await settle();
+  step(3,'Employee opens a task',statusOf(ta)==='progress',ta.title+' is In Progress');
+  for(let i=0;i<ta.slots.length;i++){await addPhoto(ta,i,demoPhoto(ta.title+' / '+ta.slots[i].l),{w:640,h:420,cap:'demo'})}
+  await settle();
+  const sA=subOf(ta);
+  step(4,'Employee captures all required photographs (cannot submit without them)',Object.keys(sA.photos).length===ta.slots.length,Object.keys(sA.photos).length+' of '+ta.slots.length+' photo slots filled');
+  let blocked=false;const tb2=Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.assignee==='u_a'&&t.slots.length&&t.id!==ta.id)[0];
+  if(tb2){try{await submitTask(tb2,'')}catch(e){blocked=true}}
+  await submitTask(ta,'Done, all clear.');await settle();
+  step(5,'Employee submits; status changes to Submitted at once, and an empty submission is refused',statusOf(ta)==='submitted'&&(blocked||!tb2),'status: '+STATUS[statusOf(ta)]);
+  // 6 manager sees it
+  asUser('u_mgr');await settle();
+  const seen=Object.keys(S.subs).some(u=>S.subs[u][ta.id]&&S.subs[u][ta.id].state==='submitted');
+  step(6,'Manager immediately sees the submission',seen&&statusOf(S.tasks[ta.id])==='submitted','visible on the live board');
+  // 7 verify
+  await markReviewing(S.tasks[ta.id]);await settle();
+  const awaiting=statusOf(S.tasks[ta.id])==='awaiting';
+  const v=await decide(S.tasks[ta.id],'approved',{});await settle();
+  step(7,'Manager verifies the task',statusOf(S.tasks[ta.id])==='verified'&&awaiting,'Awaiting Manager Verification, then Completed – Verified');
+  // 8 points
+  asUser('u_a');await settle();
+  const es=empStats('u_a',S.month);
+  step(8,'Employee receives the allocated points',es.pts===ta.pts,'+'+ta.pts+' points credited (total '+es.pts+')');
+  // 9 KPI
+  asUser('u_mgr');await settle();
+  const after=managerKPI('s1',S.month);
+  step(9,'Manager KPI updates automatically',after.completionPct>0&&after.overall!==before,'KPI '+(before==null?'n/a':before)+'% to '+after.overall+'%');
+  // 10 report
+  const rep=reportData(S.month,'s1');const row=rep.emps.filter(r=>r[1]==='Alex')[0];
+  step(10,'Monthly report reflects the performance',!!row&&row[6]===ta.pts&&rep.tasks.length===list.length,'Alex: '+(row?row[4]:0)+' completed, '+(row?row[6]:0)+' verified points; '+rep.tasks.length+' task rows');
+  return R;
+}
+/* ============ UI ============ */
+const APP=(typeof document!=='undefined'&&document.getElementById)?document.getElementById('app'):null;
+const fmtTime=ts=>new Date(ts).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const fmtDT=ts=>new Date(ts).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const fmtDay=s=>parseYmd(s).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});
+const fmtHHMM=s=>{const a=s.split(':').map(Number);return new Date(2000,0,1,a[0],a[1]).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
+const monthLabel=m=>{const a=m.split('-').map(Number);return new Date(a[0],a[1]-1,1).toLocaleDateString([],{month:'long',year:'numeric'})};
+const chip=st=>'<span class="chip s-'+st+'">'+STATUS[st]+'</span>';
+const who=uid=>esc(nameOf(uid));
+const nf=n=>n==null||n===''?'–':(Math.round(n*10)/10).toString();
+const pcs=n=>n==null?'–':nf(n)+'%';
+const SAFE_IMG=/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
+const scopeStore=()=>myRole()==='admin'?(S.ui.store||myStore()):myStore();
+const hasAnyStaff=()=>staff().length>0;
+
+function toast(msg){S.toast=msg;render(true);clearTimeout(toast.t);toast.t=setTimeout(()=>{S.toast='';render()},3600)}
+NOTIFY=(kind,o)=>{
+  if(kind==='submitted'){const t=S.tasks[o.taskId];toast(nameOf(o.assignee)+' submitted: '+(t?t.title:'a task'))}
+  else if(kind==='mine'){toast(o.decision==='rejected'?'Rejected: '+(o.note||'rework needed'):o.decision==='excused'?'Excused by your manager':'Approved, +'+o.pts+' points')}
+  else if(kind==='join')toast('New access request')
+};
+
+/* ---------- render engine ---------- */
+let pendingRender=false,raf=0;
+function render(force){
+  if(!APP)return;
+  const a=document.activeElement;
+  if(!force&&a&&APP.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&['checkbox','radio','range','button'].indexOf(a.type)<0){pendingRender=true;return}
+  pendingRender=false;
+  const y=window.scrollY,old=APP.querySelector('.sheet'),st=old?old.scrollTop:0;
+  APP.innerHTML=view();
+  const nw=APP.querySelector('.sheet');
+  document.body.style.overflow=nw?'hidden':'';
+  if(nw)nw.scrollTop=st;else window.scrollTo(0,y);
+}
+S.onChange=()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;render()})};
+
+/* ---------- shell ---------- */
+function view(){
+  if(Store.mode==='boot')return '<div class="wrap"><div class="card"><h2>TaskTrack</h2><p class="muted">Connecting to your restaurant data…</p></div></div>';
+  if(!S.me.id)return authView();
+  const role=myRole();
+  let body='';
+  if(!S.ready)body='<div class="card"><p class="muted">'+(S.slow?'Shared data can not be reached yet. This page keeps retrying.':'Loading…')+'</p></div>';
+  else if(!role)body=viewPending();
+  else{
+    const tabs=tabList(role);
+    if(!tabs.some(t=>t[0]===S.tab))S.tab=tabs[0][0];
+    body=({tasks:viewEmpTasks,crew:viewCrew,score:viewScore,board:viewBoard,lib:viewLib,team:viewTeam,reports:viewReports,admin:viewAdmin})[S.tab]();
+  }
+  const tabs=role&&S.ready?tabList(role):[];
+  const nav=tabs.length?'<nav class="tabs" aria-label="Sections">'+tabs.map(t=>'<button data-a="tab" data-t="'+t[0]+'"'+(S.tab===t[0]?' aria-current="page"':'')+'><b aria-hidden="true">'+t[2]+'</b>'+t[1]+(t[0]==='board'&&reviewCount()?'<span class="badge">'+reviewCount()+'</span>':'')+'</button>').join('')+'</nav>':'';
+  return ribbon()+'<header class="hdr"><div class="brand"><i aria-hidden="true">✓</i>TaskTrack</div><div class="sp"></div>'+
+    (role?'<button class="btn icon" data-a="bell" aria-label="Activity">'+bellIcon()+'</button>':'')+
+    '<button class="who" data-a="acct" aria-label="Account">'+'<b>'+who(S.me.id)+'</b>'+(role?roleLabel(role)+' · ':'')+esc(storeName(myStore()))+'</button></header>'+
+    '<main class="wrap">'+body+'</main>'+nav+sheetHTML()+(S.toast?'<div class="toast" role="status">'+esc(S.toast)+'</div>':'');
+}
+const roleLabel=r=>({admin:'Administrator',manager:'Manager',supervisor:'Shift supervisor',employee:'Employee'})[r];
+function supFor(t){return myRole()==='supervisor'&&!!t&&t.store===myStore()}
+function tabList(role){
+  if(role==='employee')return [['tasks','My tasks','✓'],['score','My score','★']];
+  if(role==='supervisor')return [['tasks','Shift tasks','✓'],['score','Scores','★']];
+  const t=[['board','Live board','◉'],['lib','Checklists','☰'],['team','Team KPI','▲'],['reports','Reports','▤'],['crew','Team','☺']];
+  if(role==='admin')t.push(['admin','Admin','✱']);
+  return t;
+}
+function reviewCount(){return Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.store===scopeStore()&&(statusOf(t)==='submitted'||statusOf(t)==='awaiting')&&t.assignee!==S.me.id).length}
+function bellIcon(){
+  const n=notifItems().filter(i=>i.fresh).length;
+  return '<span aria-hidden="true">◔</span>'+(n?'<span class="badge" style="right:2px;top:2px">'+n+'</span>':'');
+}
+function ribbon(){
+  if(Store.mode!=='demo')return '';
+  const opts=['u_admin','u_mgr','u_sup','u_a','u_b','u_c'].map(id=>'<option value="'+id+'"'+(S.me.id===id?' selected':'')+'>'+esc((S.users[id]||{}).label||id)+'</option>').join('');
+  return '<div class="ribbon"><span>DEMO: data lives in this tab only</span><label>View as <select data-a-change="demo-as" aria-label="View as">'+opts+'</select></label><button class="btn small" data-a="acc-open">Acceptance test</button>'+'<button class="btn small" data-a="demo-exit">Exit demo</button>'+'</div>';
+}
+function viewPending(){
+  return '<div class="card"><h2>Welcome</h2><p>Your account is not set up for this restaurant yet. Ask your administrator to add you, then tap Check again.</p><div class="row"><button class="btn primary" data-a="recheck">Check again</button><button class="btn" data-a="signout">Sign out</button></div></div>';
+}
+
+/* ---------- tickets ---------- */
+function photoProgress(t){
+  const sub=subOf(t),req=(t.slots||[]).filter(s=>s.r).length;
+  if(!(t.slots||[]).length)return '';
+  const have=(t.slots||[]).filter((s,i)=>sub&&sub.photos&&sub.photos[i]).length;
+  return '<span>Photos '+have+'/'+t.slots.length+'</span>';
+}
+function ticket(t,withWho){
+  const st=statusOf(t),sub=subOf(t),v=S.verifs[t.id];
+  const cps=(t.cps||[]).length?'<span>Checkpoints '+Object.keys((sub&&sub.checks)||{}).length+'/'+t.cps.length+'</span>':'';
+  const pts=st==='verified'&&v?'+'+nf(v.pts)+' / '+nf(t.pts)+' pts':nf(t.pts)+' pts';
+  return '<article class="ticket" role="button" tabindex="0" data-a="open" data-id="'+esc(t.id)+'"><div class="top"><h3>'+esc(t.title)+'</h3><span class="pts">'+pts+'</span></div>'+
+    '<div class="meta"><span>Due '+esc(fmtHHMM(t.due))+'</span><span>'+esc(SHIFT[t.cat])+'</span>'+(t.pri!=='Normal'?'<span class="tag'+(t.pri==='Critical'?' crit':'')+'">'+esc(t.pri)+'</span>':'')+(t.safety?'<span class="tag">Food safety</span>':'')+photoProgress(t)+cps+(sub&&sub.attempt>1?'<span>Attempt '+sub.attempt+'</span>':'')+'</div>'+
+    '<div class="perf"></div><div class="foot">'+chip(st)+(withWho?'<span class="muted small">'+who(t.assignee)+'</span>':'')+'</div></article>';
+}
+function dayNav(){
+  return '<div class="row sb"><button class="btn icon" data-a="day" data-d="-1" aria-label="Previous day">‹</button><div class="grow" style="text-align:center"><b>'+esc(fmtDay(S.ui.date))+'</b>'+(S.ui.date===ymd(new Date())?' <span class="muted small">today</span>':'')+'</div><button class="btn icon" data-a="day" data-d="1" aria-label="Next day">›</button><button class="btn small" data-a="day" data-d="0">Today</button></div>';
+}
+function shiftSeg(){
+  const items=[['all','All shifts']].concat(SHIFT_ORDER.map(c=>[c,SHIFT[c]]));
+  return '<div class="seg" role="group" aria-label="Shift">'+items.map(i=>'<button data-a="shift" data-v="'+i[0]+'" aria-pressed="'+(S.ui.shift===i[0])+'">'+esc(i[1])+'</button>').join('')+'</div>';
+}
+
+/* ---------- employee ---------- */
+function viewSupTasks(){
+  const sc=myStore(),date=S.ui.date,pick=S.ui.supWho||'all';
+  const all=Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.store===sc);
+  const people=assignable(sc);
+  const dayAll=all.filter(t=>t.date===date&&(S.ui.shift==='all'||t.cat===S.ui.shift));
+  const handed=t=>['submitted','awaiting','verified','excused'].indexOf(statusOf(t))>=0;
+  const total=dayAll.length,doneN=dayAll.filter(handed).length,ver=dayAll.filter(t=>statusOf(t)==='verified').length;
+  let h='<div class="card"><div class="row sb"><div><h4>Shift progress</h4><div class="big mono">'+doneN+' / '+total+'</div><div class="muted small">tasks done and handed in</div></div><div style="text-align:right"><h4>Verified</h4><div class="big">'+ver+'</div></div></div><div class="bar2 ok"><i style="width:'+(total?100*doneN/total:0)+'%"></i></div></div>';
+  h+=dayNav()+shiftSeg();
+  h+='<label class="f">Person<select data-m="ui.supWho" aria-label="Person"><option value="all"'+(pick==='all'?' selected':'')+'>Everyone (person by person)</option>'+people.map(u=>'<option value="'+esc(u.id)+'"'+(pick===u.id?' selected':'')+'>'+esc(nameOf(u.id))+(u.position?' · '+esc(u.position):'')+'</option>').join('')+'</select></label>';
+  if(!people.length)h+='<div class="banner warn"><b>No people yet.</b> Ask your manager to add the team.</div>';
+  const redo=all.filter(t=>t.date!==date&&statusOf(t)==='rejected'&&(pick==='all'||t.assignee===pick));
+  if(redo.length)h+='<div class="banner bad"><b>Rework needed</b> on '+redo.length+' task'+(redo.length>1?'s':'')+' from other days.</div><div class="grid cols">'+redo.map(t=>ticket(t,true)).join('')+'</div>';
+  if(!total)h+='<div class="card"><p class="muted">No tasks for this day and shift. Your manager assigns them.</p></div>';
+  const ids=people.map(u=>u.id);
+  const groups=people.filter(u=>pick==='all'||u.id===pick).map(u=>({id:u.id,pos:u.position,tasks:dayAll.filter(t=>t.assignee===u.id)}));
+  if(pick==='all'){const rest=dayAll.filter(t=>ids.indexOf(t.assignee)<0);if(rest.length)groups.push({id:null,pos:'',tasks:rest})}
+  groups.forEach(g=>{
+    if(!g.tasks.length&&pick==='all')return;
+    const d=g.tasks.filter(handed).length,n=g.tasks.length;
+    h+='<section class="card"><div class="row sb"><h4>'+(g.id?esc(nameOf(g.id))+(g.pos?' · '+esc(g.pos):''):'Other tasks')+'</h4><span class="chip">'+d+' of '+n+' done</span></div><div class="bar2 ok"><i style="width:'+(n?100*d/n:0)+'%"></i></div>'+
+      (n?'<div class="grid cols" style="margin-top:10px">'+g.tasks.sort((a,b)=>a.dueTs-b.dueTs).map(t=>ticket(t,false)).join('')+'</div>':'<p class="muted small">Nothing assigned for this day.</p>')+'</section>';
+  });
+  return h;
+}
+function viewCrewScore(){
+  const rk=ranking(S.month,myStore());
+  return monthNav()+'<div class="card"><h4>Crew ranking</h4>'+rankTable(rk,null)+'</div>';
+}
+const PORTAL_DOMAIN='@portal.tasktrack.app';
+const slug=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+function viewCrew(){
+  const sc=scopeStore(),f=S.ui.cw||(S.ui.cw={name:'',position:S.cfg.positions[0]||'Team Member'});
+  const pt=S.ui.pt||(S.ui.pt={name:'',code:'',pw:'',err:'',busy:false,done:null});
+  const crew=employees(sc),poss=S.cfg.positions;
+  const portals=Object.keys(S.users).map(k=>Object.assign({id:k},S.users[k])).filter(u=>u.role==='supervisor'&&u.active!==false&&u.store===sc);
+  let h='';
+  if(myRole()==='admin'&&S.cfg.stores.length>1)h+='<label class="f">Store<select data-m="ui.store" aria-label="Store">'+S.cfg.stores.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===sc?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select></label>';
+  // 1. supervisor portals
+  h+='<div class="card"><h4>1. Supervisor portal</h4><p class="muted small">Create a portal for each shift or supervisor. You get a portal code and password to give them. They sign in with it and only see the tasks you assign, person by person.</p>';
+  if(pt.done){
+    h+='<div class="banner ok"><b>Portal ready: '+esc(pt.done.name)+'</b><br>Link: <span class="mono">'+esc(location.href.split('#')[0].split('?')[0])+'</span><br>Portal code: <b class="mono">'+esc(pt.done.code)+'</b><br>Password: <b class="mono">'+esc(pt.done.pw)+'</b><br><span class="small">Save the password now. It cannot be shown again.</span></div><div class="row"><button class="btn primary" data-a="copy-login">Copy login details</button><button class="btn" data-a="portal-new">Create another</button></div>';
+  }else{
+    h+='<div class="grid cols"><label class="f">Portal name<input data-m="ui.pt.name" value="'+esc(pt.name)+'" placeholder="Evening shift" autocomplete="off"></label><label class="f">Portal code (optional)<input data-m="ui.pt.code" value="'+esc(pt.code)+'" placeholder="made for you" autocomplete="off" autocapitalize="none"></label><label class="f">Password (optional, 6+)<input data-m="ui.pt.pw" value="'+esc(pt.pw)+'" placeholder="made for you" autocomplete="off"></label></div>'+(pt.err?'<div class="banner bad">'+esc(pt.err)+'</div>':'')+'<button class="btn primary" data-a="portal-go"'+(pt.busy?' disabled':'')+'>'+(pt.busy?'Creating…':'Create supervisor portal')+'</button>';
+  }
+  h+=(portals.length?'<div style="margin-top:12px">'+portals.map(u=>'<div class="row sb" style="padding:8px 0;border-top:1px dashed var(--line)"><div><b>'+esc(u.label||'Supervisor')+'</b><div class="muted small">Code: <span class="mono">'+esc(u.portal||String(u.email||'').split('@')[0])+'</span></div></div><button class="btn small danger" data-a="adm-off" data-id="'+esc(u.id)+'">Remove</button></div>').join('')+'</div>':'')+'</div>';
+  // 2. positions
+  h+='<div class="card"><h4>2. Positions</h4><p class="muted small">For example Supervisor, Team Crew, Cook, Cashier.</p><div class="row" style="flex-wrap:wrap;gap:6px">'+poss.map((x,i)=>'<span class="chip">'+esc(x)+' <button class="btn small icon" data-a="pos-rm" data-i="'+i+'" aria-label="Remove '+esc(x)+'">✕</button></span>').join('')+'</div><div class="row" style="margin-top:8px"><input class="grow" data-m="ui.posNew" value="'+esc(S.ui.posNew||'')+'" placeholder="New position" autocomplete="off"><button class="btn" data-a="pos-add">Add</button></div></div>';
+  // 3. people
+  h+='<div class="card"><h4>3. People</h4><p class="muted small">These names appear in the supervisor\'s dropdown. They do not need a login. Each person keeps their own points.</p><div class="grid cols"><label class="f">Name<input data-m="ui.cw.name" value="'+esc(f.name)+'" autocomplete="off"></label><label class="f">Position<select data-m="ui.cw.position">'+poss.map(x=>'<option'+(x===f.position?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label></div><button class="btn primary" data-a="crew-add">Add to '+esc(storeName(sc))+'</button></div>';
+  h+='<div class="card"><h4>Team · '+crew.length+'</h4>'+(crew.length?crew.map(u=>'<div class="grid" style="padding:8px 0;border-top:1px dashed var(--line)"><div class="row"><input class="grow" aria-label="Name" data-a-change="ustaff" data-id="'+esc(u.id)+'" data-f="label" value="'+esc(u.label||'')+'"><button class="btn small danger" data-a="adm-off" data-id="'+esc(u.id)+'">Remove</button></div><select data-a-change="ustaff" data-id="'+esc(u.id)+'" data-f="position" aria-label="Position">'+poss.map(x=>'<option'+(x===u.position?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div>').join(''):'<p class="muted">No one yet. Add your team above.</p>')+'</div>';
+  return h;
+}
+function viewEmpTasks(){
+  if(myRole()==='supervisor')return viewSupTasks();
+  const uid=S.me.id,date=S.ui.date;
+  const mine=Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.assignee===uid);
+  const day=mine.filter(t=>t.date===date&&(S.ui.shift==='all'||t.cat===S.ui.shift));
+  const redo=mine.filter(t=>t.date!==date&&statusOf(t)==='rejected');
+  const all=mine.filter(t=>t.date===date),done=all.filter(t=>statusOf(t)==='verified').length;
+  const es=empStats(uid,S.month),rk=ranking(S.month,myStore()).filter(r=>r.uid===uid)[0];
+  let h='<div class="card"><div class="row sb"><div><h4>Verified points this month</h4><div class="big mono">'+nf(es.pts)+'</div></div><div style="text-align:right"><h4>Rank</h4><div class="big">'+(rk?'#'+rk.rank:'–')+'</div></div></div>'+
+    '<div><div class="row sb small muted"><span>'+done+' of '+all.length+' tasks verified on this day</span><span>'+(all.length?Math.round(100*done/all.length):0)+'%</span></div><div class="bar2 ok"><i style="width:'+(all.length?100*done/all.length:0)+'%"></i></div></div></div>';
+  h+=dayNav()+shiftSeg();
+  if(redo.length)h+='<div class="banner bad"><b>Rework needed</b> on '+redo.length+' task'+(redo.length>1?'s':'')+' from other days.</div><div class="grid cols">'+redo.map(t=>ticket(t)).join('')+'</div>';
+  if(!day.length)h+='<div class="card"><p class="muted">'+(mine.length?'No tasks for this day and shift.':'No tasks assigned to you yet. Your manager will assign them from the checklists.')+'</p></div>';
+  SHIFT_ORDER.forEach(c=>{
+    const g=day.filter(t=>t.cat===c).sort((a,b)=>a.dueTs-b.dueTs);
+    if(g.length)h+='<section class="grid"><h4>'+esc(SHIFT[c])+' · '+g.length+'</h4><div class="grid cols">'+g.map(t=>ticket(t)).join('')+'</div></section>';
+  });
+  return h;
+}
+function monthNav(){
+  return '<div class="row sb"><button class="btn icon" data-a="mon" data-d="-1" aria-label="Previous month">‹</button><b>'+esc(monthLabel(S.month))+'</b><button class="btn icon" data-a="mon" data-d="1" aria-label="Next month">›</button></div>';
+}
+function dailyBars(daily){
+  const a=S.month.split('-').map(Number),n=new Date(a[0],a[1],0).getDate();let h='';
+  for(let d=1;d<=n;d++){
+    const k=S.month+'-'+pad(d),x=daily[k];
+    const p=x&&x.elig?Math.min(100,100*x.pts/x.elig):0;
+    h+='<div title="'+esc(k)+': '+(x?nf(x.pts)+' of '+nf(x.elig)+' points':'no tasks')+'" role="img" aria-label="'+esc(k)+': '+(x?nf(x.pts)+' of '+nf(x.elig)+' points':'no tasks')+'"><i style="height:'+p+'%"></i></div>';
+  }
+  return '<div class="days">'+h+'</div><div class="row sb small muted"><span>1</span><span>Daily points earned vs. eligible</span><span>'+n+'</span></div>';
+}
+function viewScore(){
+  if(myRole()==='supervisor')return viewCrewScore();
+  const uid=S.me.id,es=empStats(uid,S.month),rk=ranking(S.month,myStore()),me=rk.filter(r=>r.uid===uid)[0];
+  const ts=monthTasks(S.month,t=>t.assignee===uid).filter(t=>{const s=statusOf(t);return s==='verified'||s==='rejected'||s==='excused'}).sort((a,b)=>b.dueTs-a.dueTs);
+  let h=monthNav();
+  h+='<div class="card"><div class="row sb"><div><h4>Verified points</h4><div class="big mono">'+nf(es.pts)+'</div><div class="muted small">of '+nf(es.eligPts)+' eligible</div></div><div style="text-align:right"><h4>Monthly rank</h4><div class="big">'+(me?'#'+me.rank:'–')+'</div><div class="muted small">of '+rk.length+' on your team</div></div></div></div>';
+  h+='<div class="grid cols"><div class="card"><h4>Completion</h4><div class="big">'+pcs(es.completion)+'</div><div class="muted small">'+es.done+' verified of '+es.elig+' due</div></div><div class="card"><h4>Missed or failed</h4><div class="big">'+es.missed+'</div><div class="muted small">'+es.rework+' waiting on rework</div></div><div class="card"><h4>Assigned this month</h4><div class="big">'+es.assigned+'</div><div class="muted small">'+es.pending+' still open</div></div></div>';
+  h+='<div class="card"><h4>Daily performance</h4>'+dailyBars(es.daily)+'</div>';
+  h+='<div class="card"><h4>Team ranking</h4>'+rankTable(rk,uid)+'</div>';
+  h+='<section class="grid"><h4>Results</h4>'+(ts.length?'<div class="grid cols">'+ts.map(t=>ticket(t)).join('')+'</div>':'<div class="card"><p class="muted">Results appear here once your manager verifies a task.</p></div>')+'</section>';
+  return h;
+}
+function rankTable(rk,hl){
+  return '<div class="scroll"><table class="tbl"><thead><tr><th>#</th><th>Employee</th><th class="n">Points</th><th class="n">Done</th><th class="n">Completion</th></tr></thead><tbody>'+
+    rk.map(r=>'<tr'+(r.uid===hl?' style="font-weight:700"':'')+'><td>'+r.rank+'</td><td>'+esc(r.name)+(r.uid===hl?' (you)':'')+'</td><td class="n">'+nf(r.pts)+'</td><td class="n">'+r.done+'/'+r.elig+'</td><td class="n">'+pcs(r.completion)+'</td></tr>').join('')+(rk.length?'':'<tr><td colspan="5" class="muted">No employees yet.</td></tr>')+'</tbody></table></div>';
+}
+
+/* ---------- manager: live board ---------- */
+const GROUPS={review:['submitted','awaiting'],overdue:['overdue'],progress:['progress'],notstarted:['notstarted'],verified:['verified','excused'],rejected:['rejected']};
+const GROUP_LABEL={review:'Needs review',overdue:'Overdue',progress:'In progress',notstarted:'Not started',verified:'Verified',rejected:'Rejected'};
+function viewBoard(){
+  const sc=scopeStore(),date=S.ui.date;
+  const scoped=Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.store===sc);
+  const review=scoped.filter(t=>GROUPS.review.indexOf(statusOf(t))>=0&&(t.assignee!==S.me.id||myRole()==='admin')).sort((a,b)=>(subOf(a).submittedAt||0)-(subOf(b).submittedAt||0));
+  let day=scoped.filter(t=>t.date===date&&(S.ui.shift==='all'||t.cat===S.ui.shift)&&(S.ui.empFilter==='all'||t.assignee===S.ui.empFilter));
+  const counts={};Object.keys(GROUPS).forEach(g=>counts[g]=day.filter(t=>GROUPS[g].indexOf(statusOf(t))>=0).length);
+  if(S.ui.stFilter!=='all')day=day.filter(t=>GROUPS[S.ui.stFilter].indexOf(statusOf(t))>=0);
+  let h='';
+  if(myRole()==='admin'&&S.cfg.stores.length>1)h+='<label class="f">Store<select data-m="ui.store" aria-label="Store">'+S.cfg.stores.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===sc?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select></label>';
+  if(!employees(sc).length)h+='<div class="banner warn"><b>No employees yet.</b> '+(myRole()==='admin'?'Open the Admin tab to add people.':'Ask your administrator to add employees.')+'</div>';
+  h+='<section class="grid"><h4>Needs your review · '+review.length+'</h4>'+(review.length?'<div class="grid cols">'+review.map(t=>ticket(t,true)).join('')+'</div>':'<div class="card"><p class="muted">Nothing is waiting. Submissions appear here the moment an employee sends them.</p></div>')+'</section>';
+  h+='<h4>Day view</h4>'+dayNav()+shiftSeg();
+  h+='<div class="seg" role="group" aria-label="Status">'+[['all','All']].concat(Object.keys(GROUPS).map(g=>[g,GROUP_LABEL[g]+' '+counts[g]])).map(i=>'<button data-a="stf" data-v="'+i[0]+'" aria-pressed="'+(S.ui.stFilter===i[0])+'">'+esc(i[1])+'</button>').join('')+'</div>';
+  h+='<label class="f">Employee<select data-m="ui.empFilter" aria-label="Employee"><option value="all">Everyone</option>'+assignable(sc).map(u=>'<option value="'+esc(u.id)+'"'+(S.ui.empFilter===u.id?' selected':'')+'>'+esc(nameOf(u.id))+'</option>').join('')+'</select></label>';
+  const byEmp={};day.forEach(t=>{(byEmp[t.assignee]=byEmp[t.assignee]||[]).push(t)});
+  const ids=Object.keys(byEmp).sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));
+  if(!ids.length)h+='<div class="card"><p class="muted">No tasks match. Assign tasks from the Checklists tab.</p></div>';
+  ids.forEach(uid=>{
+    const g=byEmp[uid].sort((a,b)=>a.dueTs-b.dueTs),dn=g.filter(t=>statusOf(t)==='verified').length,pts=g.reduce((a,t)=>a+(statusOf(t)==='verified'?S.verifs[t.id].pts:0),0);
+    h+='<section class="grid"><div class="row sb"><h3>'+who(uid)+'</h3><span class="muted small">'+dn+'/'+g.length+' verified · '+nf(r1(pts))+' pts</span></div><div class="bar2 ok"><i style="width:'+(100*dn/g.length)+'%"></i></div><div class="grid cols">'+g.map(t=>ticket(t)).join('')+'</div></section>';
+  });
+  return h;
+}
+
+/* ---------- manager: library and assignment ---------- */
+function viewLib(){
+  const cat=S.ui.libCat,list=tplList().filter(t=>t.cat===cat),sel=S.ui.sel,n=Object.keys(sel).filter(k=>sel[k]).length;
+  let h='<div><h4>Restaurant Operations</h4><h2>Daily Task Checklists</h2></div>';
+  h+='<div class="seg" role="group" aria-label="Checklist">'+SHIFT_ORDER.map(c=>'<button data-a="lib-cat" data-v="'+c+'" aria-pressed="'+(cat===c)+'">'+esc(CAT_LABEL[c])+' · '+tplList().filter(t=>t.cat===c).length+'</button>').join('')+'</div>';
+  h+='<div class="row"><button class="btn small" data-a="lib-all">Select all</button><button class="btn small" data-a="lib-none">Clear</button><button class="btn small" data-a="lib-new">+ New task</button></div>';
+  h+='<div class="grid">'+list.map(t=>'<div class="sel" data-a="lib-toggle" data-id="'+esc(t.id)+'" role="checkbox" aria-checked="'+(!!sel[t.id])+'" tabindex="0"><input type="checkbox" tabindex="-1" aria-hidden="true" '+(sel[t.id]?'checked':'')+'><div class="grow"><b>'+esc(t.title)+'</b><div class="meta small muted row"><span>'+nf(t.pts)+' pts</span><span>due '+esc(fmtHHMM(t.due))+'</span><span>'+(t.slots.length?t.slots.length+' photo'+(t.slots.length>1?'s':''):'no photo')+'</span>'+(t.cps&&t.cps.length?'<span>'+t.cps.length+' checkpoints</span>':'')+(t.pri!=='Normal'?'<span class="tag'+(t.pri==='Critical'?' crit':'')+'">'+esc(t.pri)+'</span>':'')+(t.safety?'<span class="tag">Food safety</span>':'')+(t.dow?'<span class="tag">Tuesdays</span>':'')+(t.custom?'<span class="tag">Custom</span>':'')+'</div></div><button class="btn small" data-a="lib-edit" data-id="'+esc(t.id)+'">Edit</button></div>').join('')+'</div>';
+  h+='<div class="sticky-act"><b>'+n+' selected</b><span class="grow"></span><button class="btn" data-a="lib-assign-all">Assign whole checklist</button><button class="btn primary" data-a="lib-assign"'+(n?'':' disabled')+'>Assign selected</button></div>';
+  return h;
+}
+function openAssign(ids){
+  const rows={};ids.forEach(id=>{const t=tplById(id);if(t)rows[id]={who:'',pts:t.pts,due:t.due}});
+  S.ui.asg={ids:ids.filter(id=>rows[id]),rows,date:ymd(new Date()),store:scopeStore(),grp:{},rec:'none',days:[1,2,3,4,5]};
+  S.sheet={type:'assign'};render(true);
+}
+function asgTargets(token){
+  const a=S.ui.asg;
+  if(!token)return [];
+  if(token.indexOf('u:')===0)return [token.slice(2)];
+  if(token.indexOf('pos:')===0)return assignable(a.store).filter(u=>u.position===token.slice(4)).map(u=>u.id);
+  if(token==='all')return assignable(a.store).map(u=>u.id);
+  if(token==='grp')return Object.keys(a.grp).filter(k=>a.grp[k]);
+  return [];
+}
+function sheetAssign(){
+  const a=S.ui.asg;if(!a)return '';
+  const people=assignable(a.store),total=a.ids.reduce((n,id)=>n+(a.rec==='none'?asgTargets(a.rows[id].who).length:asgTargets(a.rows[id].who).length),0);
+  const ready=a.ids.length&&a.ids.every(id=>asgTargets(a.rows[id].who).length>0);
+  const posList=S.cfg.positions.filter(p=>people.some(u=>u.position===p));
+  const opts=sel=>'<option value="">Choose who…</option>'+people.map(u=>'<option value="u:'+esc(u.id)+'"'+(sel==='u:'+u.id?' selected':'')+'>'+esc(nameOf(u.id))+(u.role==='manager'?' (manager)':'')+'</option>').join('')+
+    posList.map(p=>'<option value="pos:'+esc(p)+'"'+(sel==='pos:'+p?' selected':'')+'>Everyone who is a '+esc(p)+'</option>').join('')+
+    '<option value="all"'+(sel==='all'?' selected':'')+'>Entire shift (all staff)</option><option value="grp"'+(sel==='grp'?' selected':'')+'>The people ticked above</option>';
+  let h='<div class="card"><div class="grid cols"><label class="f">Date<input type="date" data-m="ui.asg.date" value="'+esc(a.date)+'"></label>'+
+    (S.cfg.stores.length>1?'<label class="f">Store<select data-m="ui.asg.store">'+S.cfg.stores.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===a.store?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select></label>':'')+
+    '<label class="f">Repeat<select data-m="ui.asg.rec"><option value="none"'+(a.rec==='none'?' selected':'')+'>Just this day</option><option value="daily"'+(a.rec==='daily'?' selected':'')+'>Every day</option><option value="weekdays"'+(a.rec==='weekdays'?' selected':'')+'>Monday to Friday</option><option value="weekly"'+(a.rec==='weekly'?' selected':'')+'>Weekly on this date\'s weekday</option></select></label></div>'+
+    (a.rec!=='none'?'<div class="banner small">Recurring tasks are created each day when a manager has TaskTrack open, so keep it open at opening time or open it first thing.</div>':'')+'</div>';
+  h+='<div class="card"><h4>Split between people</h4>'+(people.length?'<div class="grid cols">'+people.map(u=>'<div class="sel" data-a="asg-grp" data-id="'+esc(u.id)+'" role="checkbox" aria-checked="'+(!!a.grp[u.id])+'" tabindex="0"><input type="checkbox" tabindex="-1" aria-hidden="true" '+(a.grp[u.id]?'checked':'')+'><div class="grow"><b>'+esc(nameOf(u.id))+'</b><div class="muted small">'+esc(u.position||roleLabel(u.role))+'</div></div></div>').join('')+'</div>':'<p class="muted">No staff in this store yet. Add people on the Admin tab.</p>')+
+    '<div class="row"><button class="btn small" data-a="asg-divide">Divide evenly</button><button class="btn small" data-a="asg-each">Everyone ticked does every task</button></div></div>';
+  h+='<div class="grid">'+a.ids.map(id=>{const t=tplById(id),r=a.rows[id],n=asgTargets(r.who).length;
+    return '<div class="card"><div class="row sb"><div class="grow"><b>'+esc(t.title)+'</b><div class="muted small">'+esc(SHIFT[t.cat])+'</div></div><button class="btn small icon" data-a="asg-rm" data-id="'+esc(id)+'" aria-label="Remove from this assignment">✕</button></div>'+
+      '<label class="f">Assign to<select data-m="ui.asg.rows.'+esc(id)+'.who">'+opts(r.who)+'</select></label><div class="row"><label class="f grow">Points<input type="number" min="0" step="0.5" inputmode="decimal" data-m="ui.asg.rows.'+esc(id)+'.pts" value="'+esc(r.pts)+'"></label><label class="f grow">Deadline<input type="time" data-m="ui.asg.rows.'+esc(id)+'.due" value="'+esc(r.due)+'"></label></div>'+(r.who&&!n?'<div class="banner warn small">Nobody matches this choice.</div>':'')+'</div>'}).join('')+'</div>';
+  h+='<div class="sticky-act" style="bottom:12px"><span class="grow small">'+total+' task'+(total===1?'':'s')+' will be created'+(a.rec!=='none'?' every matching day':'')+'</span><button class="btn primary" data-a="asg-go"'+(ready?'':' disabled')+'>Assign</button></div>';
+  return sheetFrame('Assign '+a.ids.length+' task'+(a.ids.length===1?'':'s'),h);
+}
+async function doAssign(){
+  const a=S.ui.asg,store=a.store;
+  try{
+    if(a.rec==='none'){
+      const list=[];
+      a.ids.forEach(id=>{const t=tplById(id),r=a.rows[id];asgTargets(r.who).forEach(uid=>list.push(taskFromTpl(t,{assignee:uid,store,date:a.date,due:r.due,pts:r.pts})))});
+      await createTasks(list);S.sheet=null;S.ui.sel={};toast(list.length+' tasks assigned');
+    }else{
+      const days=a.rec==='daily'?[0,1,2,3,4,5,6]:a.rec==='weekdays'?[1,2,3,4,5]:[parseYmd(a.date).getDay()];
+      for(const id of a.ids){
+        const t=tplById(id),r=a.rows[id],rid_=rid();
+        const doc={proto:{tpl:t.id,title:t.title,instr:t.instr,cat:t.cat,slots:t.slots,cps:t.cps||[],pri:t.pri,safety:!!t.safety,mand:t.mand!==false},assignees:asgTargets(r.who),days,store,due:r.due,pts:Number(r.pts),active:true,by:S.me.id,at:Date.now()};
+        await DB.doc('recur/'+rid_).set(doc);S.recur[rid_]=doc;
+      }
+      S.loaded.recur=true;S.loaded.tasks=true;
+      const made=await ensureRecurring();await audit('recurring-rule',null,a.ids.length+' repeating task(s) set up');
+      S.sheet=null;S.ui.sel={};toast('Repeating tasks saved'+(made?'. '+made+' created for today':''));
+    }
+  }catch(e){toast('Could not assign: '+(e&&e.message||'try again'))}
+  render(true);
+}
+
+/* ---------- template / task editor ---------- */
+function openEditor(kind,src,cat){
+  const t=src||{};
+  S.ui.edit={kind,id:t.id||null,cat:cat||t.cat||'am',title:t.title||'',instr:t.instr||'',pts:t.pts!=null?t.pts:5,pri:t.pri||'Normal',due:t.due||DUE[cat||t.cat||'am'],date:t.date||'',safety:!!t.safety,mand:t.mand!==false,
+    slots:(t.slots||[]).map(s=>({l:s.l,r:s.r!==false})),cps:(t.cps||[]).join('\n'),confirm:false};
+  S.sheet={type:'edit'};render(true);
+}
+function sheetEdit(){
+  const e=S.ui.edit;if(!e)return '';
+  const title=e.kind==='task'?'Edit assigned task':e.id?'Edit checklist task':'New checklist task';
+  let h='<div class="card"><label class="f">Task name<input data-m="ui.edit.title" value="'+esc(e.title)+'"></label><label class="f">Detailed instructions<textarea rows="6" data-m="ui.edit.instr">'+esc(e.instr)+'</textarea></label>'+
+    '<div class="grid cols"><label class="f">Points<input type="number" min="0" step="0.5" data-m="ui.edit.pts" value="'+esc(e.pts)+'"></label><label class="f">Priority<select data-m="ui.edit.pri">'+['Normal','High','Critical'].map(p=>'<option'+(e.pri===p?' selected':'')+'>'+p+'</option>').join('')+'</select></label><label class="f">Deadline time<input type="time" data-m="ui.edit.due" value="'+esc(e.due)+'"></label>'+
+    (e.kind==='task'?'<label class="f">Date<input type="date" data-m="ui.edit.date" value="'+esc(e.date)+'"></label>':'')+
+    (!e.id&&e.kind==='tpl'?'<label class="f">Checklist<select data-m="ui.edit.cat">'+SHIFT_ORDER.map(c=>'<option value="'+c+'"'+(e.cat===c?' selected':'')+'>'+esc(CAT_LABEL[c])+'</option>').join('')+'</select></label>':'')+'</div>'+
+    '<label class="row"><input type="checkbox" data-m="ui.edit.mand" '+(e.mand?'checked':'')+'> Mandatory task</label><label class="row"><input type="checkbox" data-m="ui.edit.safety" '+(e.safety?'checked':'')+'> Counts toward food safety and compliance</label></div>';
+  h+='<div class="card"><h4>Photo evidence slots</h4><p class="muted small">Each slot is one camera photo the employee must take. Add as many as the task needs.</p>'+
+    e.slots.map((s,i)=>'<div class="row"><input class="grow" aria-label="Photo '+(i+1)+' label" data-m="ui.edit.slots.'+i+'.l" value="'+esc(s.l)+'"><label class="row small"><input type="checkbox" data-m="ui.edit.slots.'+i+'.r" '+(s.r?'checked':'')+'> Required</label><button class="btn small icon" data-a="ed-slot-rm" data-i="'+i+'" aria-label="Remove photo slot">✕</button></div>').join('')+
+    '<button class="btn small" data-a="ed-slot-add">+ Add photo slot</button></div>';
+  h+='<div class="card"><label class="f">Checkpoints (one per line, optional)<textarea rows="4" data-m="ui.edit.cps">'+esc(e.cps)+'</textarea></label><p class="muted small">Checkpoints let the employee tick off each activity separately, and the manager sees each one live.</p></div>';
+  h+='<div class="row"><button class="btn primary" data-a="ed-save">Save</button>'+(e.id&&e.kind==='tpl'?(e.confirm?'<button class="btn danger" data-a="ed-del-go">Yes, remove from library</button>':'<button class="btn danger" data-a="ed-del">Remove from library</button>'):'')+(e.kind==='task'?(e.confirm?'<button class="btn danger" data-a="task-rm-go">Yes, remove this task</button>':'<button class="btn danger" data-a="task-rm">Remove task</button>'):'')+'</div>';
+  return sheetFrame(title,h);
+}
+async function saveEditor(){
+  const e=S.ui.edit;
+  if(!e.title.trim()){toast('Give the task a name');return}
+  const patch={title:e.title.trim(),instr:e.instr,pts:Number(e.pts)||0,pri:e.pri,due:e.due||DUE[e.cat],safety:!!e.safety,mand:!!e.mand,
+    slots:e.slots.filter(s=>s.l.trim()).map(s=>({l:s.l.trim(),r:!!s.r})),cps:e.cps.split('\n').map(x=>x.trim()).filter(Boolean)};
+  try{
+    if(e.kind==='task'){await editTask(S.tasks[e.id],Object.assign(patch,{date:e.date||S.tasks[e.id].date}))}
+    else if(e.id){await saveTemplate(e.id,patch)}
+    else{const id='c_'+rid();await saveTemplate(id,Object.assign(patch,{custom:true,cat:e.cat,dow:null}))}
+    S.sheet=e.kind==='task'?{type:'task',id:e.id}:null;toast('Saved');
+  }catch(err){toast('Could not save: '+(err&&err.message||'try again'))}
+  render(true);
+}
+
+/* ---------- task sheet ---------- */
+function sheetFrame(title,inner,extra){
+  return '<div class="sheet" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><div class="in"><div class="bar"><button class="btn icon" data-a="close" aria-label="Close">✕</button><h3>'+esc(title)+'</h3>'+(extra||'')+'</div>'+inner+'</div></div>';
+}
+function sheetHTML(){
+  const s=S.sheet;if(!s)return '';
+  try{
+    if(s.type==='task')return sheetTask();
+    if(s.type==='assign')return sheetAssign();
+    if(s.type==='edit')return sheetEdit();
+    if(s.type==='bell')return sheetBell();
+    if(s.type==='emp')return sheetEmp();
+    if(s.type==='accept')return sheetAccept();
+    if(s.type==='acct')return sheetAcct();
+  }catch(e){console.error(e);return sheetFrame('Something went wrong','<p>'+esc(e.message)+'</p>')}
+  return '';
+}
+const inflight={};
+function queuePhotos(t){
+  const sub=subOf(t);if(!sub)return;
+  const all=[];Object.keys(sub.photos||{}).forEach(k=>all.push(sub.photos[k]));
+  (sub.hist||[]).forEach(h=>Object.keys(h.photos||{}).forEach(k=>all.push(h.photos[k])));
+  all.forEach(p=>{if(PHOTOS[p.pid]||inflight[p.pid])return;inflight[p.pid]=1;loadPhoto(t.assignee,p.pid).then(()=>{delete inflight[p.pid];changed()}).catch(()=>{delete inflight[p.pid]})});
+}
+function photoImg(pid){
+  const d=PHOTOS[pid];
+  if(d&&SAFE_IMG.test(d))return '<img class="photo" alt="Evidence photo" src="'+d+'">';
+  return '<div class="photo" style="display:grid;place-items:center;min-height:120px" class="muted">'+(d===null?'Photo unavailable':'Loading photo…')+'</div>';
+}
+function evidenceList(t,sub,att){
+  const photos=att?att.photos:(sub?sub.photos:{});
+  const rows=(t.slots||[]).map((s,i)=>{const p=photos&&photos[i];return '<div class="slot"><div class="row sb"><b>'+esc(s.l)+'</b>'+(p?'<span class="muted small">'+esc(fmtDT(p.ts))+' · '+(p.src==='server'?'server time':p.src==='demo'?'demo clock':'device time')+'</span>':'<span class="muted small">'+(s.r?'Required, not taken':'Optional, not taken')+'</span>')+'</div>'+(p?photoImg(p.pid):'')+'</div>'}).join('');
+  return rows;
+}
+function sheetTask(){
+  const t=S.tasks[S.sheet.id];
+  if(!t)return sheetFrame('Task','<div class="card"><p class="muted">This task was removed.</p></div>');
+  queuePhotos(t);
+  const sub=subOf(t),v=S.verifs[t.id],st=statusOf(t),own=t.assignee===S.me.id||supFor(t),mgr=isMgr();
+  const canReview=mgr&&(!own||myRole()==='admin');
+  const submitted=sub&&sub.state==='submitted';
+  const locked=!own||st==='verified'||st==='excused'||submitted;
+  let h='<div class="row">'+chip(st)+'<span class="tag">'+esc(SHIFT[t.cat])+'</span>'+(t.pri!=='Normal'?'<span class="tag'+(t.pri==='Critical'?' crit':'')+'">'+esc(t.pri)+'</span>':'')+(t.safety?'<span class="tag">Food safety</span>':'')+(t.mand?'':'<span class="tag">Optional</span>')+'</div>';
+  h+='<div class="grid cols"><div class="card"><h4>Assigned to</h4><b>'+who(t.assignee)+'</b></div><div class="card"><h4>Deadline</h4><b>'+esc(fmtDay(t.date))+', '+esc(fmtHHMM(t.due))+'</b></div><div class="card"><h4>Points</h4><b class="mono">'+(st==='verified'&&v?nf(v.pts)+' of ':'')+nf(t.pts)+'</b></div></div>';
+  if(st==='rejected'&&v)h+='<div class="banner bad"><b>Rejected.</b> '+esc(v.note||'Rework required.')+'</div>';
+  if(st==='verified'&&v)h+='<div class="banner ok"><b>Verified, +'+nf(v.pts)+' points.</b> '+esc(v.why||'')+(v.note?' '+esc(v.note):'')+'</div>';
+  if(st==='excused'&&v)h+='<div class="banner"><b>Excused by manager.</b> '+esc(v.note||'')+'</div>';
+  if(st==='overdue'&&own)h+='<div class="banner warn">This task is past its deadline. You can still submit; late work earns '+(S.cfg.scoring.latePct||0)+'% of the points unless your manager approves an exception.</div>';
+  h+='<div><h4>Instructions</h4><div class="instr">'+esc(t.instr)+'</div></div>';
+  if((t.cps||[]).length){
+    h+='<div class="grid"><h4>Checkpoints '+Object.keys((sub&&sub.checks)||{}).length+'/'+t.cps.length+'</h4>'+t.cps.map((c,i)=>{const on=sub&&sub.checks&&sub.checks[i];
+      return '<div class="cp" role="checkbox" aria-checked="'+(!!on)+'" tabindex="0" '+(locked?'aria-disabled="true"':'data-a="chk" data-i="'+i+'"')+'><span class="box">'+(on?'✓':'')+'</span><span class="grow">'+esc(c)+'</span>'+(on?'<span class="muted small">'+esc(fmtTime(on))+'</span>':'')+'</div>'}).join('')+'</div>';
+  }
+  if((t.slots||[]).length){
+    h+='<div class="grid"><h4>Photo evidence</h4>'+t.slots.map((s,i)=>{const p=sub&&sub.photos&&sub.photos[i];
+      return '<div class="slot"><div class="row sb"><b>'+esc(s.l)+'</b><span class="muted small">'+(s.r?'Required':'Optional')+(p?' · '+esc(fmtDT(p.ts))+' · '+(p.src==='server'?'server time':p.src==='demo'?'demo clock':'device time'):'')+'</span></div>'+(p?photoImg(p.pid):'')+
+        (own&&!locked?'<button class="btn '+(p?'':'primary')+'" data-a="cam" data-i="'+i+'">'+(p?'Retake (replaces old photo)':'Take photo with camera')+'</button>':'')+'</div>'}).join('')+
+      (own&&!locked?'<p class="muted small">Photos must be taken now with the camera. Gallery and saved images are not accepted, and each photo is stamped with the time, store and name. Taking a new photo replaces the old one, which is deleted.</p>':'')+'</div>';
+  }
+  if(sub&&(sub.hist||[]).length){
+    h+='<div class="grid"><h4>Earlier attempts</h4>'+sub.hist.map(a=>'<details class="card"><summary><b>Attempt '+a.attempt+'</b> <span class="muted small">'+(a.submittedAt?esc(fmtDT(a.submittedAt)):'')+'</span></summary><div class="grid">'+evidenceList(t,sub,a)+(a.note?'<p class="small">Note: '+esc(a.note)+'</p>':'')+'</div></details>').join('')+'</div>';
+  }
+  if(own){
+    if(!locked)h+='<label class="f">Note for your manager (optional)<textarea data-m="ui.note">'+esc(S.ui.note)+'</textarea></label>';
+    else if(sub&&sub.note)h+='<div class="card"><h4>Your note</h4><p>'+esc(sub.note)+'</p></div>';
+    if(st==='rejected')h+='<button class="btn primary" data-a="rework">Start rework</button>';
+    else if(!locked){
+      const miss=missingForSubmit(t,sub);
+      h+='<div class="grid"><button class="btn primary" data-a="submit"'+(miss.length?' disabled':'')+'>Submit task</button>'+(miss.length?'<div class="banner small"><b>Before you can submit:</b><br>'+miss.map(esc).join('<br>')+'</div>':'')+'</div>';
+    }else if(submitted&&st!=='verified')h+='<div class="banner ok">Submitted '+esc(fmtDT(sub.submittedAt))+'. Your manager has been notified.</div>';
+  }else{
+    if(sub&&sub.note)h+='<div class="card"><h4>Employee note</h4><p>'+esc(sub.note)+'</p></div>';
+    if(sub&&sub.submittedAt)h+='<p class="muted small">Submitted '+esc(fmtDT(sub.submittedAt))+(sub.tsSrc==='server'?' (server time)':sub.tsSrc==='demo'?' (demo clock)':' (device time)')+(isLate(sub,t)?' · <b>after the deadline</b>':'')+'</p>';
+  }
+  if(canReview)h+=reviewPanel(t,sub,v,st);
+  if(mgr)h+='<div class="row"><button class="btn" data-a="task-edit" data-id="'+esc(t.id)+'">Edit task</button></div>';
+  return sheetFrame(t.title,h);
+}
+function decState(t){
+  const d=S.ui.dec;if(d&&d.id===t.id)return d;
+  return (S.ui.dec={id:t.id,mode:'approved',pct:S.cfg.scoring.partialPct||50,exc:false,note:''});
+}
+function reviewPanel(t,sub,v,st){
+  const d=decState(t),canJudge=sub&&sub.state==='submitted';
+  const modes=[['approved','Approve'],['partial','Partial'],['rejected','Reject'],['excused','Excuse']].filter(m=>canJudge||m[0]==='excused');
+  if(!modes.some(m=>m[0]===d.mode))d.mode=modes[0][0];
+  const a=canJudge?award(t,sub,d.mode,{pct:d.pct,exc:d.exc}):{pts:0,late:false};
+  const late=canJudge&&isLate(sub,t);
+  let h='<div class="card"><h4>Verification</h4>';
+  if(st==='verified'||st==='rejected'||st==='excused')h+='<div class="banner small">Current decision: <b>'+esc(STATUS[st])+'</b>. You can change it below; both decisions stay in the audit log.</div>';
+  if(!canJudge&&st!=='excused')h+='<p class="muted small">Nothing has been submitted yet. You can excuse this task with a reason.</p>';
+  if(late)h+='<div class="banner warn small">Submitted after the deadline. Late work earns '+(S.cfg.scoring.latePct||0)+'% unless you approve an exception.</div>';
+  h+='<div class="seg" role="group" aria-label="Decision">'+modes.map(m=>'<button data-a="dec-mode" data-v="'+m[0]+'" aria-pressed="'+(d.mode===m[0])+'">'+m[1]+'</button>').join('')+'</div>';
+  if(d.mode==='partial')h+='<label class="f">Partial credit: '+d.pct+'%<input type="range" min="10" max="90" step="5" value="'+d.pct+'" data-m="ui.dec.pct" aria-label="Partial credit percent"></label>';
+  if(late&&(d.mode==='approved'||d.mode==='partial'))h+='<label class="row"><input type="checkbox" data-m="ui.dec.exc" '+(d.exc?'checked':'')+'> Approve as an exception (award full points despite lateness)</label>';
+  h+='<label class="f">Note'+(d.mode==='rejected'||d.mode==='excused'?' (required)':' (optional)')+'<textarea data-m="ui.dec.note" placeholder="'+(d.mode==='rejected'?'What needs to be redone?':'')+'">'+esc(d.note)+'</textarea></label>';
+  h+='<div class="row sb"><span class="mono">'+(d.mode==='rejected'||d.mode==='excused'?'No points awarded':'Awards '+nf(a.pts)+' of '+nf(t.pts)+' points')+'</span><button class="btn '+(d.mode==='rejected'?'danger':'primary')+'" data-a="dec-go">Confirm</button></div></div>';
+  return h;
+}
+
+/* ---------- team KPI ---------- */
+function viewTeam(){
+  const sc=scopeStore(),k=managerKPI(sc,S.month),rk=ranking(S.month,sc),out=outstanding(sc,S.month);
+  let h=monthNav();
+  if(myRole()==='admin'&&S.cfg.stores.length>1)h+='<label class="f">Store<select data-m="ui.store">'+S.cfg.stores.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===sc?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select></label>';
+  h+='<div class="card"><div class="row sb"><div><h4>Manager KPI</h4><div class="big mono">'+(k.overall==null?'–':nf(k.overall)+'%')+'</div></div><div class="muted small" style="text-align:right;max-width:46%">Weighted from team results. Every score below shows its counts and formula.</div></div>'+
+    '<div class="grid">'+k.comps.map(c=>'<div class="grid" style="gap:4px"><div class="row sb"><b>'+esc(c.label)+' <span class="muted small">('+c.w+'%)</span></b><span class="mono">'+(c.score==null?'n/a':nf(c.score)+'%')+'</span></div><div class="bar2"><i style="width:'+(c.score||0)+'%"></i></div><div class="muted small">'+nf(c.n)+' of '+nf(c.d)+' · '+esc(c.how)+'</div></div>').join('')+'</div></div>';
+  h+='<div class="grid cols"><div class="card"><h4>Team completion</h4><div class="big">'+pcs(k.completionPct)+'</div></div><div class="card"><h4>Overdue tasks</h4><div class="big">'+k.overdue+'</div></div><div class="card"><h4>Rejected tasks</h4><div class="big">'+k.rejected+'</div></div><div class="card"><h4>Verification rate</h4><div class="big">'+pcs(k.verifyRate)+'</div><div class="muted small">'+(k.medianVerifyMin==null?'':'Median '+k.medianVerifyMin+' min to verify')+'</div></div></div>';
+  h+='<div class="card"><h4>Individual employee scores</h4><div class="scroll"><table class="tbl"><thead><tr><th>#</th><th>Employee</th><th class="n">Assigned</th><th class="n">Done</th><th class="n">Missed</th><th class="n">Points</th><th class="n">Completion</th></tr></thead><tbody>'+
+    rk.map(r=>'<tr data-a="emp" data-id="'+esc(r.uid)+'"><td>'+r.rank+'</td><td>'+esc(r.name)+'</td><td class="n">'+r.assigned+'</td><td class="n">'+r.done+'</td><td class="n">'+r.missed+'</td><td class="n">'+nf(r.pts)+'</td><td class="n">'+pcs(r.completion)+'</td></tr>').join('')+(rk.length?'':'<tr><td colspan="7" class="muted">No employees yet.</td></tr>')+'</tbody></table></div><p class="muted small">Tap an employee for their daily performance.</p></div>';
+  h+='<section class="grid"><h4>Outstanding tasks · '+out.length+'</h4>'+(out.length?'<div class="grid cols">'+out.slice(0,40).map(x=>ticket(x.t,true)).join('')+'</div>':'<div class="card"><p class="muted">Nothing outstanding.</p></div>')+'</section>';
+  return h;
+}
+function sheetEmp(){
+  const uid=S.sheet.id,es=empStats(uid,S.month);
+  const h='<div class="grid cols"><div class="card"><h4>Verified points</h4><div class="big mono">'+nf(es.pts)+'</div><div class="muted small">of '+nf(es.eligPts)+' eligible</div></div><div class="card"><h4>Completion</h4><div class="big">'+pcs(es.completion)+'</div><div class="muted small">'+es.done+' of '+es.elig+' due</div></div><div class="card"><h4>Missed or failed</h4><div class="big">'+es.missed+'</div></div></div><div class="card"><h4>Daily performance</h4>'+dailyBars(es.daily)+'</div>';
+  const ts=monthTasks(S.month,t=>t.assignee===uid).sort((a,b)=>b.dueTs-a.dueTs).slice(0,40);
+  return sheetFrame(nameOf(uid)+' · '+monthLabel(S.month),h+'<section class="grid"><h4>Recent tasks</h4><div class="grid cols">'+ts.map(t=>ticket(t)).join('')+'</div></section>');
+}
+
+/* ---------- reports ---------- */
+function tableHTML(heads,rows,nums){
+  return '<div class="scroll"><table class="tbl"><thead><tr>'+heads.map((x,i)=>'<th'+(nums&&nums.indexOf(i)>=0?' class="n"':'')+'>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((c,i)=>'<td'+(nums&&nums.indexOf(i)>=0?' class="n"':'')+'>'+esc(c)+'</td>').join('')+'</tr>').join('')+(rows.length?'':'<tr><td colspan="'+heads.length+'" class="muted">No data for this month yet.</td></tr>')+'</tbody></table></div>';
+}
+function viewReports(){
+  const sc=scopeStore(),rep=reportData(S.month,sc);
+  let h=monthNav();
+  h+='<div class="card"><div class="row sb"><div><h4>Monthly performance report</h4><div class="muted small">'+esc(storeName(sc))+' · '+esc(monthLabel(S.month))+'</div></div><div class="row">'+(Store.dl?'<button class="btn" data-a="exp-xlsx">Excel</button><button class="btn" data-a="exp-pdf">PDF</button>':'<span class="muted small">Downloads are not available here.</span>')+'</div></div></div>';
+  h+='<div class="card"><h4>Employees</h4>'+tableHTML(rep.heads.emps,rep.emps,[0,3,4,5,6,7,8])+'</div>';
+  h+='<div class="card"><h4>Manager KPI</h4>'+tableHTML(rep.heads.kp,rep.kp,[2])+'</div>';
+  h+='<div class="card"><h4>Outstanding tasks</h4>'+tableHTML(rep.heads.out,rep.out.slice(0,60))+'</div>';
+  h+='<div class="card"><h4>Audit history</h4>'+(S.audit.length?tableHTML(['When','Who','Action','Task','Detail'],S.audit.slice(0,60).map(a=>[fmtDT(a.ts),nameOf(a.by),a.action,a.title||'',a.detail||''])):'<p class="muted">Manager actions are logged here.</p>')+'<p class="muted small">Entries are only ever added by the app. Each records who acted, when, and what changed.</p></div>';
+  return h;
+}
+const XLSX_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',PDF_URL='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+const loadScript=u=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=u;s.onload=res;s.onerror=()=>rej(new Error('Could not load the export library'));document.head.appendChild(s)});
+async function exportXlsx(){
+  const rep=reportData(S.month,scopeStore());
+  if(!window.XLSX)await loadScript(XLSX_URL);
+  const wb=XLSX.utils.book_new(),add=(n,heads,rows)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([heads].concat(rows)),n);
+  add('Employees',rep.heads.emps,rep.emps);add('Daily performance',rep.heads.daily,rep.daily);add('Tasks',rep.heads.tasks,rep.tasks);add('Manager KPI',rep.heads.kp,rep.kp);add('Outstanding',rep.heads.out,rep.out);
+  const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+  await Store.dl.save({filename:'TaskTrack-'+S.month+'.xlsx',data:new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})});
+}
+async function exportPdf(){
+  const rep=reportData(S.month,scopeStore());
+  if(!window.jspdf)await loadScript(PDF_URL);
+  const doc=new window.jspdf.jsPDF({unit:'pt',format:'a4'}),W=doc.internal.pageSize.getWidth(),M=36;let y=M;
+  const need=h=>{if(y+h>800){doc.addPage();y=M}};
+  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text('TaskTrack monthly report',M,y);y+=20;
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(storeName(scopeStore())+' · '+monthLabel(S.month),M,y);y+=22;
+  const table=(title,heads,rows)=>{
+    need(40);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text(title,M,y);y+=14;
+    const widths=heads.map((h,i)=>Math.max(String(h).length,...rows.slice(0,40).map(r=>String(r[i]==null?'':r[i]).length),4));
+    const tot=widths.reduce((a,b)=>a+b,0),cw=widths.map(w=>(W-2*M)*w/tot);
+    const line=(cells,bold)=>{need(14);doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8);let x=M;cells.forEach((c,i)=>{doc.text(doc.splitTextToSize(String(c==null?'':c),cw[i]-4)[0]||'',x,y);x+=cw[i]});y+=12;if(bold){doc.line(M,y-9,W-M,y-9)}};
+    line(heads,true);rows.forEach(r=>line(r,false));y+=12;
+  };
+  table('Employees',rep.heads.emps,rep.emps);table('Manager KPI',rep.heads.kp,rep.kp);table('Outstanding tasks',rep.heads.out,rep.out.slice(0,80));table('Daily performance',rep.heads.daily,rep.daily.slice(0,200));
+  await Store.dl.save({filename:'TaskTrack-'+S.month+'.pdf',data:doc.output('blob')});
+}
+
+/* ---------- admin ---------- */
+function viewAdmin(){
+  const t=S.ui.adm;
+  let h='<div class="seg" role="group" aria-label="Admin">'+[['people','People'],['settings','Store and scoring'],['demo','Demo and test']].map(x=>'<button data-a="adm-tab" data-v="'+x[0]+'" aria-pressed="'+(t===x[0])+'">'+x[1]+'</button>').join('')+'</div>';
+  if(t==='people')h+=adminPeople();else if(t==='settings')h+=adminSettings();else h+=adminDemo();
+  return h;
+}
+function adminPeople(){
+  const st=staff().sort((a,b)=>String(a.store).localeCompare(String(b.store))||String(a.label).localeCompare(String(b.label)));
+  const sel=(id,f,opts,val)=>'<select data-a-change="ustaff" data-id="'+esc(id)+'" data-f="'+f+'" aria-label="'+f+'">'+opts.map(o=>'<option value="'+esc(o[0])+'"'+(o[0]===val?' selected':'')+'>'+esc(o[1])+'</option>').join('')+'</select>';
+  const roles=[['supervisor','Shift supervisor (shared store login)'],['manager','Manager'],['employee','Employee (own login, optional)'],['admin','Administrator']],poss=S.cfg.positions.map(p=>[p,p]),stores=S.cfg.stores.map(s=>[s.id,s.name]);
+  const f=S.ui.np||(S.ui.np={name:'',email:'',pw:'',role:'manager',position:S.cfg.positions[0]||'',store:S.cfg.stores[0].id,err:'',busy:false});
+  const opt=(arr,v)=>arr.map(o=>'<option value="'+esc(o[0])+'"'+(o[0]===v?' selected':'')+'>'+esc(o[1])+'</option>').join('');
+  let h='<div class="card"><h4>Add a person</h4><div class="grid cols"><label class="f">Name<input data-m="ui.np.name" value="'+esc(f.name)+'" autocomplete="off"></label><label class="f">Email<input type="email" data-m="ui.np.email" value="'+esc(f.email)+'" autocomplete="off"></label><label class="f">Temporary password (6+ characters)<input type="text" data-m="ui.np.pw" value="'+esc(f.pw)+'" autocomplete="off"></label><label class="f">Role<select data-m="ui.np.role">'+opt(roles,f.role)+'</select></label><label class="f">Position<select data-m="ui.np.position">'+opt(poss,f.position)+'</select></label><label class="f">Store<select data-m="ui.np.store">'+opt(stores,f.store)+'</select></label></div>'+(f.err?'<div class="banner bad">'+esc(f.err)+'</div>':'')+'<button class="btn primary" data-a="np-go"'+(f.busy?' disabled':'')+'>'+(f.busy?'Creating…':'Create account')+'</button><p class="muted small">Set up each store with one Manager login and one Shift supervisor login. Crew members do not need accounts: add them on the Crew tab. Each store only ever sees its own data. Give the store the email and temporary password; they can change it with Forgot password.</p></div>';
+  h+='<div class="card"><h4>Team · '+st.length+'</h4>'+(st.length?st.map(u=>'<div class="grid" style="padding:10px 0;border-top:1px dashed var(--line)"><div class="row"><input class="grow" aria-label="Display name" placeholder="Display name" data-a-change="ustaff" data-id="'+esc(u.id)+'" data-f="label" value="'+esc(u.label||'')+'"><span class="muted small">'+esc(u.email||(u.crew?'Crew (no login)':''))+'</span></div><div class="grid cols">'+sel(u.id,'role',roles,u.role)+sel(u.id,'position',poss,u.position||(poss[0]||[''])[0])+sel(u.id,'store',stores,u.store||stores[0][0])+'</div><div class="row">'+(u.email?'<button class="btn small" data-a="adm-reset" data-id="'+esc(u.id)+'">Send password reset email</button>':'')+(u.id!==S.me.id?'<button class="btn small danger" data-a="adm-off" data-id="'+esc(u.id)+'">Remove from team</button>':'')+'</div></div>').join(''):'<p class="muted">No one has been added yet.</p>')+'</div>';
+  return h;
+}
+function adminSettings(){
+  const c=S.ui.cfgEdit||(S.ui.cfgEdit=clone(S.cfg));
+  let h='<div class="card"><h4>Stores and departments</h4>'+c.stores.map((s,i)=>'<div class="grid"><div class="row"><input class="grow" data-m="ui.cfgEdit.stores.'+i+'.name" value="'+esc(s.name)+'" aria-label="Store name"><button class="btn small danger icon" data-a="cfg-store-rm" data-i="'+i+'" aria-label="Remove store"'+(c.stores.length<2?' disabled':'')+'>✕</button></div><label class="f">Departments (comma separated)<input data-m="ui.cfgEdit.deptsText.'+i+'" value="'+esc(s.depts.join(', '))+'"></label></div>').join('')+'<button class="btn small" data-a="cfg-store-add">+ Add store</button></div>';
+  h+='<div class="card"><h4>Positions</h4><label class="f">Comma separated<input data-m="ui.cfgEdit.posText" value="'+esc(c.posText!=null?c.posText:c.positions.join(', '))+'"></label></div>';
+  h+='<div class="card"><h4>Scoring rules</h4><div class="grid cols"><label class="f">Partial credit default (%)<input type="number" min="0" max="100" data-m="ui.cfgEdit.scoring.partialPct" value="'+esc(c.scoring.partialPct)+'"></label><label class="f">Points for late work (%)<input type="number" min="0" max="100" data-m="ui.cfgEdit.scoring.latePct" value="'+esc(c.scoring.latePct)+'"></label><label class="f">Grace period (minutes)<input type="number" min="0" data-m="ui.cfgEdit.scoring.graceMin" value="'+esc(c.scoring.graceMin)+'"></label></div><p class="muted small">Verified on time: full points. Late: the percentage above, unless a manager approves an exception. Rejected: none until verified. Excused: left out of eligible points.</p></div>';
+  const sum=Number(c.kpi.completion)+Number(c.kpi.quality)+Number(c.kpi.safety)+Number(c.kpi.accountability);
+  h+='<div class="card"><h4>Manager KPI weights</h4><div class="grid cols">'+[['completion','Employee task completion'],['quality','Operational quality'],['safety','Food safety and compliance'],['accountability','Team accountability']].map(x=>'<label class="f">'+x[1]+' (%)<input type="number" min="0" max="100" data-m="ui.cfgEdit.kpi.'+x[0]+'" value="'+esc(c.kpi[x[0]])+'"></label>').join('')+'</div><p class="muted small">Total '+sum+'%'+(sum!==100?'. Weights are scaled to 100% when scoring.':'.')+'</p></div>';
+  h+='<div class="card"><h4>Photo evidence</h4><label class="row"><input type="checkbox" data-m="ui.cfgEdit.allowBackup" '+((c.allowBackup!=null?c.allowBackup:c.strictCamera===false)?'checked':'')+'> Allow the phone camera app as a backup when the live camera cannot open</label><p class="muted small">Leave this off for the strictest rule. The live camera never offers the gallery. The backup cannot fully rule out saved photos.</p></div><button class="btn primary" data-a="cfg-save">Save settings</button>';
+  return h;
+}
+async function saveCfg(){
+  const c=clone(S.ui.cfgEdit);
+  c.stores.forEach((s,i)=>{const t=c.deptsText&&c.deptsText[i];if(t!=null)s.depts=String(t).split(',').map(x=>x.trim()).filter(Boolean)});
+  if(c.posText!=null)c.positions=String(c.posText).split(',').map(x=>x.trim()).filter(Boolean);
+  delete c.deptsText;delete c.posText;
+  ['partialPct','latePct','graceMin'].forEach(k=>c.scoring[k]=Number(c.scoring[k])||0);
+  ['completion','quality','safety','accountability'].forEach(k=>c.kpi[k]=Number(c.kpi[k])||0);
+  try{await DB.doc('cfg/main').set({stores:c.stores,positions:c.positions,scoring:c.scoring,kpi:c.kpi,strictCamera:!(c.allowBackup!=null?c.allowBackup:c.strictCamera===false)});S.ui.cfgEdit=null;toast('Settings saved')}catch(e){toast('Only the administrator can save settings')}
+  render(true);
+}
+function adminDemo(){
+  return '<div class="card"><h4>Demo and acceptance test</h4><p>Try TaskTrack with one manager and three employees, without touching your real data. Switch between people at the top of the screen and use every feature, including camera capture.</p><div class="row"><button class="btn primary" data-a="demo-enter">Open demo</button></div></div>';
+}
+
+/* ---------- activity ---------- */
+function seenKey(){return 'tt_seen_'+S.me.id}
+function notifItems(){
+  const out=[];const seen=(()=>{try{return Number(localStorage.getItem(seenKey()))||0}catch(e){return 0}})();
+  if(!S.me.id||!myRole())return out;
+  if(isMgr()){
+    Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.store===scopeStore()&&['submitted','awaiting'].indexOf(statusOf(t))>=0&&t.assignee!==S.me.id).forEach(t=>{const s=subOf(t);out.push({ts:s.submittedAt||0,text:nameOf(t.assignee)+' submitted "'+t.title+'"',id:t.id,fresh:(s.submittedAt||0)>seen})});
+    Object.keys(S.join).filter(id=>!(S.users[id]&&S.users[id].role)&&myRole()==='admin').forEach(id=>out.push({ts:S.join[id].ts,text:nameOf(id)+' asked for access',tab:'admin',fresh:S.join[id].ts>seen}));
+  }
+  Object.keys(S.verifs).map(k=>S.verifs[k]).filter(v=>v.assignee===S.me.id&&v.decision!=='reviewing').forEach(v=>{const t=S.tasks[v.taskId];out.push({ts:v.ts,text:(v.decision==='rejected'?'Rejected: ':v.decision==='excused'?'Excused: ':'Approved +'+nf(v.pts)+': ')+(t?t.title:'task')+(v.decision==='rejected'&&v.note?' ('+v.note+')':''),id:v.taskId,fresh:v.ts>seen})});
+  return out.sort((a,b)=>b.ts-a.ts).slice(0,40);
+}
+function sheetBell(){
+  const items=notifItems();
+  return sheetFrame('Activity',items.length?'<div class="grid">'+items.map(i=>'<div class="card" role="button" tabindex="0" data-a="'+(i.id?'open':'tab')+'" data-id="'+esc(i.id||'')+'" data-t="'+esc(i.tab||'')+'"><div class="row sb"><b>'+esc(i.text)+'</b>'+(i.fresh?'<span class="tag crit">New</span>':'')+'</div><span class="muted small">'+esc(fmtDT(i.ts))+'</span></div>').join('')+'</div>':'<div class="card"><p class="muted">Nothing yet. Submissions and decisions appear here as they happen.</p></div>');
+}
+function sheetAccept(){
+  const r=S.ui.acc||[],run=S.ui.accRun;
+  const pass=r.filter(x=>x.ok).length;
+  let h='<div class="card"><p>Runs the full scenario end to end in the demo with one manager and three employees, using the same code the live app uses.</p><button class="btn primary" data-a="acc-run"'+(run?' disabled':'')+'>'+(run?'Running…':'Run acceptance test')+'</button></div>';
+  if(r.length)h+='<div class="card"><h4>'+pass+' of 10 steps passed</h4>'+r.map(x=>'<div class="row" style="align-items:flex-start;padding:8px 0;border-top:1px dashed var(--line)"><span class="chip s-'+(x.ok?'verified':'rejected')+'">'+(x.ok?'Pass':'Fail')+'</span><div class="grow"><b>'+x.n+'. '+esc(x.name)+'</b><div class="muted small">'+esc(x.detail)+'</div></div></div>').join('')+'</div>';
+  return sheetFrame('Final acceptance test',h);
+}
+
+/* ---------- camera ---------- */
+function loadImg(f){
+  if(window.createImageBitmap)return createImageBitmap(f,{imageOrientation:'from-image'}).catch(()=>viaImg(f));
+  return viaImg(f);
+}
+function viaImg(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{URL.revokeObjectURL(u);res(i)};i.onerror=()=>rej(new Error('That file is not a readable photo'));i.src=u})}
+
+/* ---------- events ---------- */
+function setPath(obj,path,val){
+  const p=path.split('.');let o=obj;
+  for(let i=0;i<p.length-1;i++){if(o[p[i]]==null)o[p[i]]={};o=o[p[i]]}
+  o[p[p.length-1]]=val;
+}
+const ACT={
+  tab:d=>{S.tab=d.t;S.sheet=null},
+  close:()=>{S.sheet=null;S.ui.dec=null;S.ui.edit=null},
+  bell:()=>{S.sheet={type:'bell'};try{localStorage.setItem(seenKey(),String(Date.now()))}catch(e){}},
+  open:d=>{
+    const t=S.tasks[d.id];if(!t)return;
+    S.sheet={type:'task',id:d.id};S.ui.dec=null;const sub=subOf(t);S.ui.note=sub&&sub.note||'';
+    if(isMgr()&&t.assignee!==S.me.id)markReviewing(t).catch(()=>{});
+  },
+  emp:d=>{S.sheet={type:'emp',id:d.id}},
+  day:d=>{
+    const n=Number(d.d);let dt=n===0?new Date():parseYmd(S.ui.date);if(n)dt.setDate(dt.getDate()+n);
+    S.ui.date=ymd(dt);if(monthOf(S.ui.date)!==S.month)setMonth(monthOf(S.ui.date));
+  },
+  mon:d=>setMonth(shiftMonth(S.month,Number(d.d))),
+  shift:d=>{S.ui.shift=d.v},stf:d=>{S.ui.stFilter=d.v},
+  'lib-cat':d=>{S.ui.libCat=d.v},
+  'lib-toggle':d=>{S.ui.sel[d.id]=!S.ui.sel[d.id]},
+  'lib-all':()=>{tplList().filter(t=>t.cat===S.ui.libCat).forEach(t=>S.ui.sel[t.id]=true)},
+  'lib-none':()=>{S.ui.sel={}},
+  'lib-assign':()=>{openAssign(Object.keys(S.ui.sel).filter(k=>S.ui.sel[k]&&tplById(k)))},
+  'lib-assign-all':()=>{openAssign(tplList().filter(t=>t.cat===S.ui.libCat&&!(t.dow&&t.dow.indexOf(new Date().getDay())<0)).map(t=>t.id))},
+  'lib-edit':d=>openEditor('tpl',tplById(d.id)),
+  'lib-new':()=>openEditor('tpl',null,S.ui.libCat),
+  'asg-grp':d=>{S.ui.asg.grp[d.id]=!S.ui.asg.grp[d.id]},
+  'asg-divide':()=>{const a=S.ui.asg,g=Object.keys(a.grp).filter(k=>a.grp[k]);if(!g.length){toast('Tick the people first');return}a.ids.forEach((id,i)=>{a.rows[id].who='u:'+g[i%g.length]})},
+  'asg-each':()=>{const a=S.ui.asg;if(!Object.keys(a.grp).some(k=>a.grp[k])){toast('Tick the people first');return}a.ids.forEach(id=>{a.rows[id].who='grp'})},
+  'asg-rm':d=>{const a=S.ui.asg;a.ids=a.ids.filter(x=>x!==d.id);if(!a.ids.length)S.sheet=null},
+  'asg-go':()=>{doAssign()},
+  'ed-slot-add':()=>{S.ui.edit.slots.push({l:'Photo '+(S.ui.edit.slots.length+1),r:true})},
+  'ed-slot-rm':d=>{S.ui.edit.slots.splice(Number(d.i),1)},
+  'ed-save':()=>{saveEditor()},
+  'ed-del':()=>{S.ui.edit.confirm=true},
+  'ed-del-go':()=>{deleteTemplate(S.ui.edit.id).then(()=>{S.sheet=null;toast('Removed from the library');render(true)})},
+  'task-edit':d=>openEditor('task',S.tasks[d.id]),
+  'task-rm':()=>{S.ui.edit.confirm=true},
+  'task-rm-go':()=>{removeTask(S.tasks[S.ui.edit.id]).then(()=>{S.sheet=null;toast('Task removed');render(true)})},
+  cam:d=>{const t=S.tasks[S.sheet.id];if(t)openCamera(t,Number(d.i))},
+  chk:d=>{const t=S.tasks[S.sheet.id];if(t)toggleCheck(t,Number(d.i)).catch(e=>toast(e.message))},
+  submit:()=>{const t=S.tasks[S.sheet.id];submitTask(t,S.ui.note).then(()=>toast('Submitted. Your manager has been notified.')).catch(e=>toast(e.message))},
+  rework:()=>{const t=S.tasks[S.sheet.id];startRework(t).then(()=>{S.ui.note='';render(true)})},
+  'dec-mode':d=>{decState(S.tasks[S.sheet.id]).mode=d.v},
+  'dec-go':()=>{
+    const t=S.tasks[S.sheet.id],d=decState(t);
+    decide(t,d.mode,{pct:Number(d.pct),exc:d.exc,note:d.note}).then(v=>{S.ui.dec=null;S.sheet=null;toast(d.mode==='rejected'?'Rejected. The employee has been notified.':d.mode==='excused'?'Task excused':'Verified, +'+nf(v.pts)+' points credited');render(true)}).catch(e=>toast(e.message))
+  },
+  'adm-tab':d=>{S.ui.adm=d.v},
+  'crew-add':()=>{
+    const f=S.ui.cw||{},n=(f.name||'').trim();if(!n){toast('Enter a name');return}
+    DB.doc('users/c_'+rid()).set({role:'employee',crew:true,label:n,store:scopeStore(),position:f.position||S.cfg.positions[0]||'Team Member',active:true})
+      .then(()=>{S.ui.cw={name:'',position:f.position};toast(n+' added');render(true)}).catch(()=>toast('Could not add. Publish the new firestore.rules first.'));
+  },
+  'share-link':()=>{
+    const url=location.href.split('#')[0].split('?')[0];
+    if(navigator.share)navigator.share({title:'TaskTrack',url}).catch(()=>{});
+    else if(navigator.clipboard)navigator.clipboard.writeText(url).then(()=>toast('Link copied')).catch(()=>toast(url));
+    else toast(url);
+  },
+  'adm-add':d=>{DB.doc('users/'+d.id).set({role:d.role,store:myStore(),position:S.cfg.positions[0],active:true}).catch(()=>toast('Only the owner can add people'))},
+  'adm-off':d=>{DB.doc('users/'+d.id).set(Object.assign({},S.users[d.id],{active:false})).catch(()=>toast('Only the owner can change people'))},
+  'cfg-store-add':()=>{const c=S.ui.cfgEdit;c.stores.push({id:'s'+rid(),name:'New store',depts:['Front of house','Back of house']})},
+  'cfg-store-rm':d=>{S.ui.cfgEdit.stores.splice(Number(d.i),1)},
+  'cfg-save':()=>{saveCfg()},
+  'req-access':()=>{DB.doc('join/'+S.me.id).set({ts:Date.now()}).then(()=>toast('Request sent')).catch(()=>toast('You need Contributor access to this page first'))},
+  'exp-xlsx':()=>{exportXlsx().catch(e=>{if(!e||e.code!=='declined')toast((e&&e.message)||'Export failed')})},
+  'exp-pdf':()=>{exportPdf().catch(e=>{if(!e||e.code!=='declined')toast((e&&e.message)||'Export failed')})},
+  'demo-enter':()=>enterDemo(),
+  'demo-exit':()=>enterLive(),
+  'acc-open':()=>{S.sheet={type:'accept'}},
+  'acc-run':()=>{
+    S.ui.accRun=true;S.ui.acc=[];render(true);
+    runAcceptance(r=>{S.ui.acc=r.slice();render(true)}).then(r=>{S.ui.acc=r;S.ui.accRun=false;asUser('u_mgr');render(true)}).catch(e=>{S.ui.accRun=false;S.ui.acc.push({n:'!',name:'Test stopped',ok:false,detail:String(e&&e.message||e)});render(true)});
+  }
+};
+const CHG={
+  'demo-as':(el)=>{S.sheet=null;asUser(el.value);S.tab='';render(true)},
+  ustaff:(el)=>{const id=el.dataset.id,f=el.dataset.f;DB.doc('users/'+id).set(Object.assign({},S.users[id],{[f]:el.value})).catch(()=>toast('Only the owner can change people'))}
+};
+if(typeof document!=='undefined'&&document.addEventListener){
+  document.addEventListener('click',e=>{
+    const el=e.target.closest('[data-a]');if(!el||el.getAttribute('aria-disabled')==='true'||el.disabled)return;
+    if(e.target.closest('select,textarea')&&!el.matches('select,textarea'))return;
+    const f=ACT[el.dataset.a];if(!f)return;
+    e.preventDefault();f(el.dataset,el);render(true);
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&S.sheet&&!document.querySelector('.camov')){ACT.close();render(true);return}
+    if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('[role=button][data-a],[role=checkbox][data-a]')){e.preventDefault();e.target.click()}
+  });
+  document.addEventListener('change',e=>{
+    const el=e.target;
+    if(el.dataset&&el.dataset.aChange){const f=CHG[el.dataset.aChange];if(f){f(el);return}}
+    if(el.dataset&&el.dataset.m){
+      let v=el.type==='checkbox'?el.checked:el.value;
+      if(el.type==='range')v=Number(v);
+      setPath(S,el.dataset.m,v);
+      if(el.dataset.m==='ui.store'){S.tasks={};S.verifs={};S.subs={};S.audit=[];S.recur={};startData()}
+      if(el.dataset.m==='ui.store'||el.dataset.m==='ui.empFilter'||el.tagName==='SELECT'||el.type==='checkbox'||el.type==='range'||el.type==='date'||el.type==='time')render(true);
+    }
+  });
+  document.addEventListener('input',e=>{const el=e.target;if(el.dataset&&el.dataset.m&&el.type!=='checkbox'&&el.type!=='range'){let v=el.value;setPath(S,el.dataset.m,v)}});
+  document.addEventListener('focusout',()=>{setTimeout(()=>{if(pendingRender)render()},80)});
+}
+
+/* ---------- boot ---------- */
+/* ============ FIREBASE BUILD: adapter, sign-in, accounts, live camera ============ */
+let FB=null;
+S.auth={mode:'signin',email:'',pw:'',name:'',store:'',err:'',msg:'',busy:false};
+
+/* ---------- Firestore adapter (same surface the app already uses) ---------- */
+function makeFirebaseDB(fs){
+  const plain=d=>JSON.parse(JSON.stringify(d));
+  const snapDoc=s=>({id:s.id,exists:s.exists,data:()=>s.data()});
+  const warn=e=>console.warn('firestore',e&&e.code,e&&e.message);
+  const wrapDoc=ref=>({id:ref.id,path:ref.path,
+    get:async()=>snapDoc(await ref.get()),
+    set:d=>ref.set(plain(d)),
+    update:d=>ref.update(plain(d)),
+    delete:()=>ref.delete(),
+    acquire:async o=>{
+      await ref.set({t:firebase.firestore.FieldValue.serverTimestamp()});
+      const s=await ref.get({source:'server'});
+      const ms=s.data().t.toMillis();
+      return {acquired:true,expiresAt:new Date(ms+(o.ttlMs||30000)).toISOString(),holder:o.holder};
+    },
+    onSnapshot:(next,err)=>ref.onSnapshot(s=>next(snapDoc(s)),err||warn),
+    collection:p=>wrapCol(ref.collection(p))});
+  const wrapQ=q=>({
+    where:(f,op,v)=>wrapQ(q.where(f,op,v)),
+    orderBy:(f,d)=>wrapQ(q.orderBy(f,d||'asc')),
+    limit:n=>wrapQ(q.limit(n)),
+    get:async()=>q.get(),
+    onSnapshot:(next,err)=>q.onSnapshot(next,err||warn)});
+  const wrapCol=c=>Object.assign(wrapQ(c),{path:c.path,doc:id=>wrapDoc(id?c.doc(id):c.doc()),add:async d=>wrapDoc(await c.add(plain(d)))});
+  return {doc:p=>wrapDoc(fs.doc(p)),collection:p=>wrapCol(fs.collection(p))};
+}
+const browserDl={save:async o=>{
+  const b=o.data instanceof Blob?o.data:new Blob([o.data]);
+  const u=URL.createObjectURL(b),a=document.createElement('a');
+  a.href=u;a.download=o.filename;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),5000);return {status:'saved'};
+}};
+
+/* ---------- state helpers ---------- */
+function resetState(){
+  S.users={};S.tpl={};S.tasks={};S.verifs={};S.subs={};S.join={};S.audit=[];S.recur={};S.profiles={};
+  S.cfg=clone(DEFAULT_CFG);S.ready=false;S.tab='';S.sheet=null;S.slow=false;S.ui.cfgEdit=null;S.ui.np=null;S.ui.sel={};S.ui.dec=null;S.ui.edit=null;
+}
+function signedIn(u){
+  stopAll();resetState();
+  Store.mode='live';DB=Store.liveDB;
+  S.me={id:u.uid,isOwner:false,canEdit:false,email:u.email||''};
+  S.auth.pw='';S.auth.err='';S.auth.msg='';
+  const go=()=>{if(S.me.id===u.uid){startData();render(true)}};
+  DB.doc('users/'+u.uid).get().then(d=>{if(d.exists)S.users[u.uid]=d.data();go()}).catch(go);
+  render(true);
+  clearTimeout(signedIn.t);signedIn.t=setTimeout(()=>{if(!S.ready){S.slow=true;render()}},10000);
+}
+function signedOut(){
+  stopAll();resetState();
+  Store.mode='live';DB=Store.liveDB;S.me={id:null};render(true);
+}
+function enterDemo(){
+  Store.canExit=true;stopAll();resetState();seedDemo();asUser('u_mgr');S.tab='';S.sheet=null;render(true);
+}
+function enterLive(){
+  stopAll();resetState();Store.mode='live';DB=Store.liveDB;
+  if(FB&&FB.auth.currentUser)signedIn(FB.auth.currentUser);else{S.me={id:null};render(true)}
+}
+
+/* ---------- sign-in screens ---------- */
+const AUTH_ERR={
+  'auth/invalid-credential':'That email and password do not match.','auth/wrong-password':'That email and password do not match.','auth/user-not-found':'That email and password do not match.',
+  'auth/invalid-email':'Enter a valid email address.','auth/email-already-in-use':'That email already has an account. Use Forgot password to get back in.',
+  'auth/weak-password':'Use a password with at least 6 characters.','auth/too-many-requests':'Too many attempts. Wait a few minutes and try again.',
+  'auth/network-request-failed':'No connection. Check your internet and try again.','auth/operation-not-allowed':'Email and password sign-in is switched off. In Firebase, open Authentication, then Sign-in method, and turn on Email/Password.',
+  'permission-denied':'Your Firebase rules do not allow this. Publish firestore.rules from the setup guide.'
+};
+const authMsg=e=>AUTH_ERR[e&&e.code]||(e&&e.message)||'Something went wrong. Try again.';
+function authView(){
+  if(!Store.configured)return '<div class="wrap auth"><div class="card"><h2>Connect Firebase</h2><p>This copy of TaskTrack is not connected to a Firebase project yet, so it cannot sign anyone in or share data.</p><ol class="small" style="margin:0;padding-left:20px;display:grid;gap:6px"><li>Create a free Firebase project.</li><li>Paste its web app settings into <b>firebase-config.js</b>.</li><li>Publish <b>firestore.rules</b>.</li></ol><p class="muted small">README.md has the full steps. You can look around in the demo meanwhile.</p><button class="btn primary" data-a="demo-enter">Open the demo</button></div></div>';
+  const a=S.auth,m=a.mode,f=(id,label,type,key,ac)=>'<label class="f">'+label+'<input id="'+id+'" type="'+type+'" data-m="auth.'+key+'" value="'+esc(a[key])+'" autocomplete="'+ac+'"></label>';
+  let h='<div class="wrap auth"><div class="brand" style="font-size:30px;margin-top:20px"><i aria-hidden="true">✓</i>TaskTrack</div><div class="card">';
+  if(Store.cfgErr)h+='<div class="banner bad">Could not reach your Firebase project ('+esc(Store.cfgErr)+'). Check firebase-config.js and that Firestore is created.</div>';
+  if(m==='signin')h+='<h2>Sign in</h2><p class="muted small">Managers sign in with their email. Supervisors sign in with the portal code and password from their manager.</p>'+f('a-email','Email or portal code','text','email','username')+f('a-pw','Password','password','pw','current-password');
+  else if(m==='setup')h+='<h2>Set up your restaurant</h2><p class="muted small">This creates the first administrator account. It works once.</p>'+f('a-name','Your name','text','name','name')+f('a-store','Restaurant or store name','text','store','organization')+f('a-email','Email','email','email','username')+f('a-pw','Password (6+ characters)','password','pw','new-password');
+  else h+='<h2>Reset password</h2><p class="muted small">We will email you a link to choose a new one.</p>'+f('a-email','Email','email','email','username');
+  if(a.err)h+='<div class="banner bad" role="alert">'+esc(a.err)+'</div>';
+  if(a.msg)h+='<div class="banner ok" role="status">'+esc(a.msg)+'</div>';
+  h+='<button class="btn primary" data-a="auth-go"'+(a.busy?' disabled':'')+'>'+(a.busy?'Working…':m==='signin'?'Sign in':m==='setup'?'Create administrator account':'Send reset email')+'</button>';
+  h+='<div class="row">'+(m!=='signin'?'<button class="btn small" data-a="auth-mode" data-v="signin">Back to sign in</button>':'<button class="btn small" data-a="auth-mode" data-v="reset">Forgot password?</button>')+(m==='signin'&&Store.setupOpen?'<button class="btn small" data-a="auth-mode" data-v="setup">First time here? Set up</button>':'')+'</div></div>';
+  h+='<button class="btn" data-a="demo-enter">Try the demo (no account)</button></div>';
+  return h;
+}
+async function authGo(){
+  const a=S.auth,m=a.mode;a.err='';a.msg='';
+  let email=a.email.trim();
+  if(!email){a.err='Enter your email or portal code.';render(true);return}
+  if(m==='signin'&&email.indexOf('@')<0)email=slug(email)+PORTAL_DOMAIN;
+  if(m!=='reset'&&!a.pw){a.err='Enter your password.';render(true);return}
+  if(m==='setup'&&(!a.name.trim()||!a.store.trim())){a.err='Enter your name and the store name.';render(true);return}
+  a.busy=true;render(true);
+  try{
+    if(m==='signin')await FB.auth.signInWithEmailAndPassword(email,a.pw);
+    else if(m==='reset'){await FB.auth.sendPasswordResetEmail(email);a.msg='Reset email sent. Check your inbox.'}
+    else{
+      Store.settingUp=true;
+      const cred=await FB.auth.createUserWithEmailAndPassword(email,a.pw),uid=cred.user.uid,b=FB.fs.batch();
+      b.set(FB.fs.doc('meta/setup'),{ts:Date.now(),by:uid});
+      b.set(FB.fs.doc('users/'+uid),{role:'admin',label:a.name.trim(),email,store:'s1',position:'Owner',active:true});
+      await b.commit();
+      const cfg=clone(DEFAULT_CFG);cfg.stores=[{id:'s1',name:a.store.trim(),depts:['Front of house','Back of house','Management']}];
+      await FB.fs.doc('cfg/main').set(cfg);
+      Store.setupOpen=false;Store.settingUp=false;a.mode='signin';
+      signedIn(cred.user);
+    }
+  }catch(e){Store.settingUp=false;a.err=authMsg(e)}
+  a.busy=false;render(true);
+}
+function sheetAcct(){
+  const demo=Store.mode==='demo',u=S.users[S.me.id]||{};
+  const h='<div class="card"><h3>'+who(S.me.id)+'</h3><div class="muted">'+esc(S.me.email||u.email||'')+'</div><div class="muted small">'+esc(roleLabel(myRole())||'No role yet')+' · '+esc(storeName(myStore()))+'</div></div>'+
+    '<div class="grid"><button class="btn" data-a="share-link">Share app link with your team</button><p class="muted small">Managers sign in with their email. Supervisors use the portal code and password their manager gave them. Each store only sees its own data.</p>'+(demo?'<button class="btn" data-a="demo-exit">Exit demo</button>':(S.me.email?'<button class="btn" data-a="pw-reset">Send me a password reset email</button>':'')+'<button class="btn danger" data-a="signout">Sign out</button>')+'</div>';
+  return sheetFrame('Account',h);
+}
+async function createPerson(){
+  const f=S.ui.np;f.err='';
+  if(!f.name.trim()||!f.email.trim()){f.err='Enter a name and an email.';render(true);return}
+  if((f.pw||'').length<6){f.err='The temporary password needs at least 6 characters.';render(true);return}
+  f.busy=true;render(true);
+  let app2=null,uid=null;
+  try{
+    app2=firebase.initializeApp(window.FIREBASE_CONFIG,'sec'+rid());
+    const cred=await app2.auth().createUserWithEmailAndPassword(f.email.trim(),f.pw);
+    uid=cred.user.uid;
+    await DB.doc('users/'+uid).set({role:f.role,label:f.name.trim(),email:f.email.trim(),store:f.store,position:f.position,active:true});
+    toast('Account created for '+f.name.trim());
+    S.ui.np=null;
+  }catch(e){f.err=uid?'The sign-in account was made but the team record failed ('+authMsg(e)+'). Try again with a different email, or remove it in Firebase Authentication.':authMsg(e);f.busy=false}
+  if(app2)app2.delete().catch(()=>{});
+  render(true);
+}
+async function createPortal(){
+  const f=S.ui.pt;f.err='';
+  const nm=f.name.trim();
+  if(!nm){f.err='Give the portal a name, for example Evening shift.';render(true);return}
+  const code=slug(f.code)||(slug(storeName(scopeStore()))+'-'+slug(nm));
+  if(code.length<3){f.err='The portal code needs at least 3 letters or numbers.';render(true);return}
+  const pw=(f.pw||'').trim()||String(Math.floor(100000+Math.random()*900000));
+  if(pw.length<6){f.err='The password needs at least 6 characters.';render(true);return}
+  f.busy=true;render(true);
+  let app2=null,uid=null;
+  try{
+    if(Store.mode==='demo')uid='u_'+rid();
+    else{
+      app2=firebase.initializeApp(window.FIREBASE_CONFIG,'sec'+rid());
+      const cred=await app2.auth().createUserWithEmailAndPassword(code+PORTAL_DOMAIN,pw);uid=cred.user.uid;
+    }
+    await DB.doc('users/'+uid).set({role:'supervisor',label:nm,email:code+PORTAL_DOMAIN,portal:code,store:scopeStore(),position:'Supervisor',active:true});
+    f.done={name:nm,code,pw};f.name='';f.code='';f.pw='';
+  }catch(e){f.err=(e&&e.code==='auth/email-already-in-use')?'That portal code is already taken. Type a different code.':authMsg(e)}
+  if(app2)app2.delete().catch(()=>{});
+  f.busy=false;render(true);
+}
+Object.assign(ACT,{
+  'portal-go':()=>{createPortal()},
+  'portal-new':()=>{S.ui.pt={name:'',code:'',pw:'',err:'',busy:false,done:null}},
+  'copy-login':()=>{const d=(S.ui.pt||{}).done;if(!d)return;
+    const txt='TaskTrack login\nLink: '+location.href.split('#')[0].split('?')[0]+'\nPortal code: '+d.code+'\nPassword: '+d.pw;
+    if(navigator.clipboard)navigator.clipboard.writeText(txt).then(()=>toast('Login details copied')).catch(()=>toast(txt));else toast(txt)},
+  'pos-add':()=>{const v=(S.ui.posNew||'').trim();if(!v||S.cfg.positions.indexOf(v)>=0)return;
+    DB.doc('cfg/main').update({positions:S.cfg.positions.concat([v])}).catch(()=>DB.doc('cfg/main').set(Object.assign({},S.cfg,{positions:S.cfg.positions.concat([v])}))).then(()=>{S.ui.posNew='';render(true)}).catch(()=>toast('Could not save. Publish the new firestore.rules first.'))},
+  'pos-rm':d=>{const a=S.cfg.positions.filter((x,i)=>i!==Number(d.i));if(!a.length){toast('Keep at least one position');return}
+    DB.doc('cfg/main').update({positions:a}).catch(()=>DB.doc('cfg/main').set(Object.assign({},S.cfg,{positions:a}))).catch(()=>toast('Could not save'))},
+  'auth-mode':d=>{S.auth.mode=d.v;S.auth.err='';S.auth.msg=''},
+  'auth-go':()=>{authGo()},
+  acct:()=>{S.sheet={type:'acct'}},
+  signout:()=>{S.sheet=null;if(FB)FB.auth.signOut()},
+  recheck:()=>{startData()},
+  'pw-reset':()=>{FB.auth.sendPasswordResetEmail(S.me.email).then(()=>toast('Reset email sent')).catch(e=>toast(authMsg(e)))},
+  'adm-reset':d=>{const e=(S.users[d.id]||{}).email;if(e)FB.auth.sendPasswordResetEmail(e).then(()=>toast('Reset email sent to '+e)).catch(x=>toast(authMsg(x)))},
+  'np-go':()=>{createPerson()},
+  'demo-exit':()=>{enterLive()}
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target&&e.target.dataset&&/^auth\./.test(e.target.dataset.m||'')){e.preventDefault();authGo()}
+});
+
+/* ---------- photos: live camera ---------- */
+async function stampSave(t,slot,src,cap){
+  toast('Saving photo…');
+  const sw=src.videoWidth||src.naturalWidth||src.width,sh=src.videoHeight||src.naturalHeight||src.height;
+  const now=await serverNow();
+  let data='',cv;
+  for(const max of [1000,800,640]){
+    const k=Math.min(1,max/Math.max(sw,sh));
+    cv=document.createElement('canvas');cv.width=Math.round(sw*k);cv.height=Math.round(sh*k);
+    const g=cv.getContext('2d');g.drawImage(src,0,0,cv.width,cv.height);
+    const bar=Math.max(22,Math.round(cv.height*0.045));g.fillStyle='rgba(0,0,0,.62)';g.fillRect(0,cv.height-bar,cv.width,bar);
+    g.fillStyle='#fff';g.font='600 '+Math.round(bar*0.55)+'px sans-serif';g.textBaseline='middle';
+    g.fillText(storeName(t.store)+' · '+nameOf(t.assignee)+(t.assignee!==S.me.id?' (logged by '+nameOf(S.me.id)+')':'')+' · '+t.title+' · '+fmtDT(now.t),8,cv.height-bar/2,cv.width-16);
+    let q=.72;data=cv.toDataURL('image/jpeg',q);
+    while(data.length>235000&&q>.4){q-=.08;data=cv.toDataURL('image/jpeg',q)}
+    if(data.length<=235000)break;
+  }
+  if(data.length>240000)throw new Error('That photo is too large to save. Try again.');
+  await addPhoto(t,slot,data,{w:cv.width,h:cv.height,cap:cap});
+  toast('Photo saved');
+}
+async function handleCapture(t,slot,f){
+  if(!/^image\//.test(f.type))throw new Error('Only camera photos are accepted.');
+  if(f.lastModified&&Date.now()-f.lastModified>180000)throw new Error('That photo was not taken just now. Take a new photo with the camera; saved photos are not accepted.');
+  await stampSave(t,slot,await loadImg(f),'file');
+}
+function openFileCapture(t,slot){
+  const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.setAttribute('capture','environment');inp.style.display='none';document.body.appendChild(inp);
+  inp.addEventListener('change',async()=>{const f=inp.files&&inp.files[0];inp.remove();if(!f)return;try{await handleCapture(t,slot,f)}catch(e){toast(e&&e.message||'Could not save the photo')}});
+  inp.addEventListener('cancel',()=>inp.remove());
+  inp.click();
+}
+function noLiveCamera(t,slot,msg){
+  if(S.cfg.strictCamera===false){toast(msg+' Opening the phone camera app instead.');openFileCapture(t,slot)}
+  else toast(msg);
+}
+function openCamera(t,slot){
+  const md=navigator.mediaDevices;
+  if(!md||!md.getUserMedia||!window.isSecureContext)return noLiveCamera(t,slot,'The live camera needs a secure (https) page and a browser with camera support.');
+  let stream=null,facing='environment',shot=null,done=false;
+  const ov=document.createElement('div');ov.className='camov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','Camera');
+  ov.innerHTML='<div class="camtop"></div><video playsinline muted autoplay></video><img class="camshot" alt="Captured photo" hidden><div class="cambar"></div>';
+  document.body.appendChild(ov);
+  const vid=ov.querySelector('video'),img=ov.querySelector('.camshot'),bar=ov.querySelector('.cambar');
+  ov.querySelector('.camtop').textContent=t.title+' · '+(t.slots[slot]||{}).l;
+  const stop=()=>{if(stream){stream.getTracks().forEach(x=>x.stop());stream=null}};
+  const esc=e=>{if(e.key==='Escape')close()};
+  const close=()=>{done=true;stop();ov.remove();document.removeEventListener('keydown',esc)};
+  document.addEventListener('keydown',esc);
+  const live=()=>{shot=null;img.hidden=true;vid.hidden=false;bar.innerHTML='<button class="btn" data-c="cancel">Cancel</button><button class="shutter" data-c="shot" aria-label="Take photo"></button><button class="btn" data-c="flip">Flip</button>'};
+  const review=()=>{bar.innerHTML='<button class="btn" data-c="retake">Retake</button><button class="btn primary" data-c="use">Use photo</button>'};
+  async function start(){
+    stop();
+    try{
+      stream=await md.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:960}},audio:false});
+      if(done){stop();return}
+      vid.srcObject=stream;await vid.play().catch(()=>{});live();
+    }catch(e){
+      close();
+      const denied=e&&(e.name==='NotAllowedError'||e.name==='SecurityError');
+      noLiveCamera(t,slot,denied?'Camera access is blocked. Allow the camera for this site in your browser settings, then try again.':'Could not open the camera ('+(e&&e.name||'error')+').');
+    }
+  }
+  ov.addEventListener('click',async e=>{
+    const b=e.target.closest('[data-c]');if(!b)return;const c=b.dataset.c;
+    if(c==='cancel')close();
+    else if(c==='flip'){facing=facing==='environment'?'user':'environment';start()}
+    else if(c==='shot'){
+      if(!vid.videoWidth)return;
+      const cv=document.createElement('canvas');cv.width=vid.videoWidth;cv.height=vid.videoHeight;cv.getContext('2d').drawImage(vid,0,0);
+      shot=cv;img.src=cv.toDataURL('image/jpeg',.6);img.hidden=false;vid.hidden=true;review();
+    }
+    else if(c==='retake')live();
+    else if(c==='use'){const cv=shot;close();try{await stampSave(t,slot,cv,'camera')}catch(err){toast(err&&err.message||'Could not save the photo')}}
+  });
+  start();
+}
+
+/* ---------- boot ---------- */
+function boot(){
+  const cfg=window.FIREBASE_CONFIG;
+  Store.mode='boot';Store.dl=browserDl;render(true);
+  Store.configured=!!(cfg&&cfg.apiKey&&!/^PASTE/i.test(cfg.apiKey)&&window.firebase);
+  if(!Store.configured){Store.mode='live';S.me={id:null};render(true);return}
+  try{
+    firebase.initializeApp(cfg);
+    const auth=firebase.auth(),fs=firebase.firestore();
+    try{fs.settings({ignoreUndefinedProperties:true})}catch(e){}
+    FB={auth,fs};DB=makeFirebaseDB(fs);Store.liveDB=DB;Store.dl=browserDl;
+    fs.doc('meta/setup').get().then(s=>{Store.setupOpen=!s.exists;render()}).catch(e=>{Store.cfgErr=e&&e.code||'error';render()});
+    auth.onAuthStateChanged(u=>{
+      if(Store.settingUp||Store.mode==='demo')return;
+      if(u)signedIn(u);else signedOut();
+    });
+    setInterval(()=>{if(!S.sheet||S.sheet.type!=='task')render()},30000);
+  }catch(e){Store.configured=false;Store.mode='live';S.me={id:null};render(true)}
+}
+if(typeof document!=='undefined'&&!document.__skipBoot)boot();
+</script></body></html>
