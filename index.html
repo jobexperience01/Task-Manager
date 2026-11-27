@@ -962,7 +962,8 @@ async function saveSched(){
     await DB.doc('sched/'+sc+'/weeks/'+ws).set({store:sc,ws,by:S.me.id,ts:Date.now(),p:out});
     S.sched[sc+'|'+ws]={store:sc,ws,p:out};
     S.sheet=null;S.ui.sd=null;(S.ui.pl||(S.ui.pl={})).ws=ws;
-    toast('Schedule saved'+(added?'. '+added+' new '+(added===1?'person':'people')+' added to your team':''));
+    let aa={made:0,moved:0};try{aa=await autoAssignWeek(sc,ws)}catch(e){console.warn('autoassign',e)}
+    toast('Schedule saved'+(added?'. '+added+' new '+(added===1?'person':'people')+' added to your team':'')+(aa.made||aa.moved?'. '+aa.made+' task'+(aa.made===1?'':'s')+' assigned'+(aa.moved?', '+aa.moved+' moved to match the schedule':''):''));
     planSoon();
   }catch(e){d.msg='Could not save: '+((e&&e.message)||'try again');d.busy=false}
   render(true);
@@ -1148,16 +1149,20 @@ function pickFair(ids,p,date){
   });
   return best;
 }
-async function distributePlan(id,p,date,force){
+function planChoose(id,p,date,force){
   const sc=p.store,pr=presentFor(sc,date,p.proto.cat);
   let ids=pr.ids;
   if(!ids.length){
-    if(pr.has&&!force)return 0;
+    if(pr.has&&!force)return [];
     ids=employees(sc).filter(u=>u.active!==false).map(u=>u.id);
-    if(!ids.length)return 0;
+    if(!ids.length)return [];
   }
   ids=audIds(ids,p.aud,date,sc);
-  const chosen=p.dist==='all'?ids:[pickFair(ids,p,date)];
+  if(!ids.length)return [];
+  return p.dist==='all'?ids:[pickFair(ids,p,date)];
+}
+async function distributePlan(id,p,date,force){
+  const sc=p.store,chosen=planChoose(id,p,date,force);
   let n=0;
   for(const uid of chosen){
     const tid='pl_'+id+'_'+date.replace(/-/g,'')+'_'+uid;
@@ -1533,6 +1538,7 @@ function viewSupTasks(){
   const total=dayAll.length,doneN=dayAll.filter(handed).length,ver=dayAll.filter(t=>statusOf(t)==='verified').length;
   let h='<div class="card"><div class="row sb"><div><h4>Shift progress</h4><div class="big mono">'+doneN+' / '+total+'</div><div class="muted small">tasks done and handed in</div></div><div style="text-align:right"><h4>Verified</h4><div class="big">'+ver+'</div></div></div><div class="bar2 ok"><i style="width:'+(total?100*doneN/total:0)+'%"></i></div></div>';
   h+=dayScoreCard(sc,date,false);
+  h+=overviewCard(sc,date);
   h+=dayNav()+shiftSeg();
   h+='<label class="f">Person<select data-m="ui.supWho" aria-label="Person"><option value="all"'+(pick==='all'?' selected':'')+'>Everyone (person by person)</option>'+people.map(u=>'<option value="'+esc(u.id)+'"'+(pick===u.id?' selected':'')+'>'+esc(nameOf(u.id))+(sd.map[u.id]?' · '+esc(fmtShifts(sd.map[u.id])):sd.has?' · off today':'')+'</option>').join('')+'</select></label>';
   if(!people.length)h+='<div class="banner warn"><b>No people yet.</b> Ask your manager to add the team.</div>';
@@ -1641,6 +1647,7 @@ function viewBoard(){
   if(!employees(sc).length)h+='<div class="banner warn"><b>No employees yet.</b> '+(myRole()==='admin'?'Open the Admin tab to add people.':'Ask your administrator to add employees.')+'</div>';
   h+=autoPilotCard(sc);
   h+=dayScoreCard(sc,date,true);
+  h+=overviewCard(sc,date);
   h+='<section class="grid"><h4>Needs your review · '+review.length+'</h4>'+(review.length?'<div class="grid cols">'+review.map(t=>ticket(t,true)).join('')+'</div>':'<div class="card"><p class="muted">Nothing is waiting. Submissions appear here the moment an employee sends them.</p></div>')+'</section>';
   h+='<h4>Day view</h4>'+dayNav()+shiftSeg();
   h+='<div class="seg" role="group" aria-label="Status">'+[['all','All']].concat(Object.keys(GROUPS).map(g=>[g,GROUP_LABEL[g]+' '+counts[g]])).map(i=>'<button data-a="stf" data-v="'+i[0]+'" aria-pressed="'+(S.ui.stFilter===i[0])+'">'+esc(i[1])+'</button>').join('')+'</div>';
@@ -1845,6 +1852,7 @@ function sheetTask(){
     if(sub&&sub.submittedAt)h+='<p class="muted small">Submitted '+esc(fmtDT(sub.submittedAt))+(sub.tsSrc==='server'?' (server time)':sub.tsSrc==='demo'?' (demo clock)':' (device time)')+(isLate(sub,t)?' · <b>after the deadline</b>':'')+'</p>';
   }
   if(canReview)h+=reviewPanel(t,sub,v,st);
+  if(mgr&&st==='notstarted'&&!sub)h+=reassignBox(t);
   if(mgr)h+='<div class="row"><button class="btn" data-a="task-edit" data-id="'+esc(t.id)+'">Edit task</button></div>';
   return sheetFrame(t.title,h);
 }
@@ -1912,7 +1920,7 @@ function daySummary(sc,date){
 function dayScoreCard(sc,date,mgr){
   const s=daySummary(sc,date);
   return '<div class="card"><div class="row sb"><div><h4>Expected score</h4><div class="big mono">'+s.pct+'%</div><div class="muted small">'+nf(s.exp)+' of '+nf(s.possible)+' pts if everything handed in is approved. Verified so far: '+nf(s.ver)+' pts.</div></div></div><div class="bar2 ok"><i style="width:'+s.pct+'%"></i></div>'+
-    '<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px"><button class="btn primary" data-a="print-day">Print or save daily sheet (PDF)</button>'+(mgr?'<button class="btn" data-a="approve-all">Approve all on-time</button><button class="btn" data-a="tab" data-t="lib">+ Add task</button>':'')+'</div></div>';
+    '<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px"><button class="btn primary" data-a="print-plan">Print work plan (PDF)</button><button class="btn primary" data-a="print-day">Print daily report (PDF)</button>'+(mgr?'<button class="btn" data-a="approve-all">Approve all on-time</button><button class="btn" data-a="tab" data-t="lib">+ Add task</button>':'')+'</div></div>';
 }
 function printHtml(html){
   const f=document.createElement('iframe');
@@ -2007,7 +2015,7 @@ async function copyWeek(sc,ws){
   if(S.sched[sc+'|'+ws]&&typeof confirm==='function'&&!confirm('This week already has a schedule. Replace it with a copy of the week before?'))return;
   try{
     await DB.doc('sched/'+sc+'/weeks/'+ws).set({store:sc,ws,by:S.me.id,ts:Date.now(),p:clone(pw.p),copied:true});
-    S.sched[sc+'|'+ws]={store:sc,ws,p:clone(pw.p)};toast('Copied last week\'s schedule. Check it, then edit any changes.');planSoon();
+    S.sched[sc+'|'+ws]={store:sc,ws,p:clone(pw.p)};let aa={made:0,moved:0};try{aa=await autoAssignWeek(sc,ws)}catch(e2){}toast('Copied last week\'s schedule'+(aa.made?' and assigned '+aa.made+' tasks':'')+'. Check it, then edit any changes.');planSoon();
   }catch(e){toast('Could not copy: '+(e&&e.message||'try again'))}
   render(true);
 }
@@ -2031,6 +2039,124 @@ function autoPilotCard(sc){
   oks.push(A.on?'Auto-approval is on':'Auto-approval is off');
   if(issues.length)return '<div class="banner warn"><b>Auto-pilot needs you</b>'+issues.map(i=>'<div style="margin-top:8px">'+i+'</div>').join('')+'</div>';
   return '<div class="banner ok small"><b>Auto-pilot is running.</b> '+oks.map(esc).join(' · ')+'</div>';
+}
+
+/* ---------- schedule drives assignment; work plan; overview; records ---------- */
+async function autoAssignWeek(sc,ws){
+  const today=ymd(new Date(NOW()));let made=0,moved=0;
+  if(!DB||!S.loaded.plans||!S.loaded.tasks)return {made,moved};
+  for(let i=0;i<7;i++){
+    const d=addDaysStr(ws,i);
+    if(d<today||monthOf(d)!==S.month)continue;
+    for(const id of Object.keys(S.plans).sort()){
+      const p=S.plans[id];if(p.store!==sc||!planApplies(p,d))continue;
+      const have=planMade(p,id,d).filter(t=>t.plan===id);
+      if(!planMade(p,id,d).length){made+=await distributePlan(id,p,d,false);continue}
+      if(p.dist==='all')continue;
+      const pr=presentFor(sc,d,p.proto.cat);if(!pr.ids.length)continue;
+      const ids=audIds(pr.ids,p.aud,d,sc);if(!ids.length)continue;
+      for(const t of have){
+        if(!t.auto||statusOf(t)!=='notstarted'||subOf(t)||ids.indexOf(t.assignee)>=0)continue;
+        const to=pickFair(ids,p,d);if(!to||to===t.assignee)continue;
+        const n=Object.assign({},t,{assignee:to,reassigned:true});
+        await DB.doc('tasks/'+t.id).set(n);S.tasks[t.id]=n;moved++;
+      }
+    }
+  }
+  if(made||moved){await audit('auto-assign',null,'schedule saved: '+made+' assigned, '+moved+' moved to match the schedule');changed()}
+  return {made,moved};
+}
+async function reassignTask(t,uid){
+  if(!uid||uid===t.assignee){toast('Pick a different person');return}
+  if(statusOf(t)!=='notstarted'||subOf(t)){toast('This task has already been started. Reject or edit it instead.');return}
+  try{
+    const n=Object.assign({},t,{assignee:uid,reassigned:true});
+    await DB.doc('tasks/'+t.id).set(n);S.tasks[t.id]=n;
+    await audit('reassign',n,'responsible person changed from '+nameOf(t.assignee)+' to '+nameOf(uid));
+    toast('Now assigned to '+nameOf(uid));
+  }catch(e){toast('Could not change: '+(e&&e.message||'try again'))}
+  render(true);
+}
+function reassignBox(t){
+  const sc=t.store,sd=schedDay(sc,t.date),people=assignable(sc).slice().sort((x,y)=>(sd.map[y.id]?1:0)-(sd.map[x.id]?1:0));
+  S.ui.rsw=S.ui.rsw||{};const cur=S.ui.rsw[t.id]||t.assignee;
+  return '<div class="card"><h4>Person responsible</h4><label class="f"><select data-m="ui.rsw.'+esc(t.id)+'">'+people.map(u=>'<option value="'+esc(u.id)+'"'+(cur===u.id?' selected':'')+'>'+esc(nameOf(u.id))+(sd.map[u.id]?' · on shift '+esc(fmtShifts(sd.map[u.id])):'')+'</option>').join('')+'</select></label><button class="btn" data-a="task-reassign" data-id="'+esc(t.id)+'">Change person</button><p class="muted small">Tasks go to the person on the schedule by default. You can change it until work starts.</p></div>';
+}
+const PRINT_CSS='body{font:12px/1.4 Arial,Helvetica,sans-serif;color:#111;margin:18px}h1{font-size:20px;margin:0 0 2px}h2{font-size:14px;margin:16px 0 6px;border-bottom:2px solid #111;padding-bottom:3px}table{width:100%;border-collapse:collapse;margin-bottom:6px}th,td{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eee}td.n{text-align:right;white-space:nowrap}td.bx{width:22px;text-align:center;font-size:16px}.sig{display:flex;gap:30px;margin-top:34px}.sig div{flex:1;border-top:1px solid #111;padding-top:4px}.note{color:#444;font-size:11px;margin-top:6px}tr{page-break-inside:avoid}@page{margin:12mm}';
+function workPlanHTML(sc,date,shift){
+  const cats=SHIFT_ORDER.filter(c=>shift==='all'||c===shift);
+  const rows={};cats.forEach(c=>rows[c]=[]);
+  Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.store===sc&&t.date===date&&rows[t.cat]).forEach(t=>rows[t.cat].push({title:t.title,uid:t.assignee,due:t.due,pts:t.pts,dueTs:t.dueTs||0,plan:false}));
+  Object.keys(S.plans).forEach(id=>{
+    const p=S.plans[id];if(p.store!==sc||!planApplies(p,date)||!rows[p.proto.cat]||planMade(p,id,date).length)return;
+    planChoose(id,p,date,false).forEach(uid=>rows[p.proto.cat].push({title:p.proto.title,uid,due:p.due,pts:p.pts,dueTs:toMin(p.due||'00:00'),plan:true}));
+  });
+  const sd=schedDay(sc,date);
+  const team=Object.keys(sd.map).filter(u=>S.users[u]).sort((a,b)=>nameOf(a).localeCompare(nameOf(b))).map(u=>'<tr><td>'+esc(nameOf(u))+'</td><td>'+esc(fmtShifts(sd.map[u]))+'</td></tr>').join('');
+  let body='<h1>Daily work plan</h1><div>'+esc(storeName(sc))+' · '+esc(fmtDay(date))+' '+esc(date)+(shift==='all'?'':' · '+esc(SHIFT[shift]))+'</div><div class="note">Printed '+esc(fmtDT(NOW()))+' by '+esc(nameOf(S.me.id))+'. Tick the box when the task is done and write your initials.</div>';
+  body+='<h2>Who is scheduled</h2><table><thead><tr><th>Name</th><th>Hours</th></tr></thead><tbody>'+(team||'<tr><td colspan="2">No schedule loaded for this day</td></tr>')+'</tbody></table>';
+  let total=0;
+  cats.forEach(c=>{
+    const list=rows[c].sort((a,b)=>a.dueTs-b.dueTs||nameOf(a.uid).localeCompare(nameOf(b.uid)));if(!list.length)return;total+=list.length;
+    body+='<h2>'+esc(SHIFT[c])+' ('+list.length+')</h2><table><thead><tr><th></th><th>Task</th><th>Assigned to</th><th>Deadline</th><th>Pts</th><th>Initials / time</th></tr></thead><tbody>'+list.map(r=>'<tr><td class="bx">&#9744;</td><td>'+esc(r.title)+(r.plan?' <span class="note">(planned)</span>':'')+'</td><td>'+esc(nameOf(r.uid))+'</td><td>'+esc(fmtHHMM(r.due))+'</td><td class="n">'+nf(r.pts)+'</td><td></td></tr>').join('')+'</tbody></table>';
+  });
+  if(!total)body+='<p>No tasks are planned for this day and shift.</p>';
+  body+='<div class="sig"><div>Shift supervisor (name and signature)</div><div>Closing shift manager</div><div>Date and time</div></div>';
+  return '<!doctype html><html><head><meta charset="utf-8"><title>Work plan '+esc(date)+'</title><style>'+PRINT_CSS+'</style></head><body>'+body+'</body></html>';
+}
+function printPlan(){printHtml(workPlanHTML(scopeStore(),S.ui.date,S.ui.shift||'all'))}
+
+function taskKind(t){
+  if(t.plan){const p=S.plans[t.plan];if(!p)return 'daily';if(p.mday)return 'monthly';if(p.rep==='weekly')return 'weekly';if(p.rep==='range')return 'one';return 'daily'}
+  if(t.rec){const r=S.recur[t.rec];return r&&(r.days||[]).length<6?'weekly':'daily'}
+  return 'one';
+}
+const KIND_LABEL={daily:'Daily',weekly:'Weekly',monthly:'Monthly',one:'One-time'};
+function periodRange(date,per){
+  if(per==='week'){const w=weekStartOf(date);return [w,addDaysStr(w,6),'week of '+fmtDay(w)]}
+  if(per==='month'){const m=monthOf(date);return [m+'-01',m+'-31',monthLabel(m)]}
+  return [date,date,fmtDay(date)];
+}
+function statBlock(list){
+  let ver=0,rev=0,pend=0,bad=0,exc=0,poss=0,exp=0;
+  list.forEach(t=>{const st=statusOf(t);if(st==='verified')ver++;else if(st==='submitted'||st==='awaiting')rev++;else if(st==='excused')exc++;else if(st==='progress'||st==='notstarted')pend++;else bad++;const e=expectedPts(t);if(e!==null){poss+=t.pts||0;exp+=e}});
+  return {tot:list.length,ver,rev,pend,bad,exc,pct:poss?Math.round(100*exp/poss):0,poss:r1(poss),exp:r1(exp)};
+}
+function periodTasks(sc,date,per){
+  const r=periodRange(date,per);
+  return Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.store===sc&&t.date>=r[0]&&t.date<=r[1]);
+}
+function overviewCard(sc,date){
+  const per=S.ui.ov||'day',r=periodRange(date,per),list=periodTasks(sc,date,per),all=statBlock(list);
+  const trow=(label,l)=>{const b=statBlock(l);return '<tr><td>'+esc(label)+'</td><td class="n">'+b.tot+'</td><td class="n">'+b.ver+'</td><td class="n">'+b.rev+'</td><td class="n">'+b.pend+'</td><td class="n">'+(b.bad?'<b>'+b.bad+'</b>':0)+'</td><td class="n">'+(b.poss?b.pct+'%':'-')+'</td></tr>'};
+  const heads='<thead><tr><th></th><th>Tasks</th><th>Verified</th><th>Review</th><th>Pending</th><th>Not done</th><th>Score</th></tr></thead>';
+  let h='<div class="card"><h4>Overview</h4><div class="seg" role="group" aria-label="Period">'+[['day','Day'],['week','Week'],['month','Month']].map(x=>'<button data-a="ov-set" data-v="'+x[0]+'" aria-pressed="'+(per===x[0])+'">'+x[1]+'</button>').join('')+'</div>'+
+    '<div class="muted small" style="margin:6px 0">'+esc(r[2])+' · '+all.tot+' tasks · '+all.ver+' verified, '+all.rev+' under review, '+all.pend+' pending, '+all.bad+' not done. Expected score '+all.pct+'%.</div>'+
+    '<div style="overflow-x:auto"><table class="tbl" style="width:100%;font-size:12px"><caption class="muted small" style="text-align:left">By type</caption>'+heads+'<tbody>'+['daily','weekly','monthly','one'].map(k=>trow(KIND_LABEL[k],list.filter(t=>taskKind(t)===k))).join('')+trow('All',list)+'</tbody></table>'+
+    '<table class="tbl" style="width:100%;font-size:12px;margin-top:8px"><caption class="muted small" style="text-align:left">By shift</caption>'+heads+'<tbody>'+SHIFT_ORDER.map(c=>trow(SHIFT[c],list.filter(t=>t.cat===c))).join('')+'</tbody></table></div>'+
+    '<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px"><button class="btn" data-a="rec-print">Print records</button><button class="btn" data-a="rec-csv">Download records (Excel/CSV)</button></div>'+
+    '<p class="muted small">Records list every task with who did it, when it was handed in, who approved it, points and notes.</p></div>';
+  return h;
+}
+function recordRows(sc,date,per){
+  const r=periodRange(date,per),list=periodTasks(sc,date,per).sort((a,b)=>a.date.localeCompare(b.date)||SHIFT_ORDER.indexOf(a.cat)-SHIFT_ORDER.indexOf(b.cat)||(a.dueTs||0)-(b.dueTs||0));
+  return {r,rows:list.map(t=>{
+    const v=S.verifs[t.id],sub=subOf(t),ph=sub&&sub.photos?Object.keys(sub.photos).length:0,ap=v&&v.decision!=='reviewing';
+    return [t.date,SHIFT[t.cat],t.title,KIND_LABEL[taskKind(t)],nameOf(t.assignee),fmtHHMM(t.due),statusLabel(t),sub&&sub.submittedAt?fmtDT(sub.submittedAt):'',ap?(v.auto?'Auto-approved':nameOf(v.by)):'',ap?fmtDT(v.ts):'',ap?nf(v.pts)+' / '+nf(t.pts):'0 / '+nf(t.pts),ph?ph+' photo'+(ph===1?'':'s'):'',(sub&&sub.note?sub.note:'')+(ap&&v.note&&!v.auto?(sub&&sub.note?' | ':'')+'Manager: '+v.note:'')];
+  })};
+}
+const REC_HEADS=['Date','Shift','Task','Type','Done by','Deadline','Status','Handed in','Approved by','Approved at','Points','Evidence','Notes'];
+function recordsHTML(sc,date,per){
+  const d=recordRows(sc,date,per),sm=statBlock(periodTasks(sc,date,per));
+  return '<!doctype html><html><head><meta charset="utf-8"><title>Task records</title><style>'+PRINT_CSS+'body{font-size:10px}</style></head><body><h1>Task records</h1><div>'+esc(storeName(sc))+' · '+esc(d.r[2])+'</div><div class="note">Printed '+esc(fmtDT(NOW()))+' by '+esc(nameOf(S.me.id))+'. '+sm.tot+' tasks, '+sm.ver+' verified, '+sm.rev+' under review, '+sm.pend+' pending, '+sm.bad+' not done. Expected score '+sm.pct+'%.</div>'+
+    '<table><thead><tr>'+REC_HEADS.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+(d.rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="'+REC_HEADS.length+'">No tasks in this period</td></tr>')+'</tbody></table><div class="sig"><div>Prepared by</div><div>Reviewed by manager</div><div>Date</div></div></body></html>';
+}
+async function recordsCsv(){
+  const sc=scopeStore(),per=S.ui.ov||'day',d=recordRows(sc,S.ui.date,per);
+  const q=c=>'"'+String(c==null?'':c).replace(/"/g,'""')+'"';
+  const csv='﻿'+[REC_HEADS].concat(d.rows).map(r=>r.map(q).join(',')).join('\r\n');
+  try{await Store.dl.save({filename:'TaskTrack-records-'+per+'-'+S.ui.date+'.csv',data:new Blob([csv],{type:'text/csv'})});toast('Records downloaded')}
+  catch(e){toast('Could not download the file')}
 }
 function viewReports(){
   const sc=scopeStore(),rep=reportData(S.month,sc);
@@ -2481,6 +2607,11 @@ Object.assign(ACT,{
   'pe-day':d=>{const e=S.ui.pe,n=Number(d.d),i=e.days.indexOf(n);if(i>=0)e.days.splice(i,1);else e.days.push(n)},
   'pe-save':()=>{saveRepEdit()},
   'print-day':()=>{printDaily()},
+  'print-plan':()=>{printPlan()},
+  'ov-set':d=>{S.ui.ov=d.v},
+  'rec-print':()=>{printHtml(recordsHTML(scopeStore(),S.ui.date,S.ui.ov||'day'))},
+  'rec-csv':()=>{recordsCsv()},
+  'task-reassign':d=>{const t=S.tasks[d.id];if(!t)return;reassignTask(t,(S.ui.rsw&&S.ui.rsw[d.id])||t.assignee)},
   'approve-all':()=>{approveAllComplete()},
   'plan-all':()=>{automateAll()},
   'asg-mode':d=>{S.ui.asg.mode=d.v},
