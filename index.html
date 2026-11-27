@@ -998,8 +998,8 @@ function viewPlan(){
   const pl=S.ui.pl||(S.ui.pl={sec:'plan',ws:weekStartOf(ymd(new Date(NOW())))}),sc=scopeStore();
   let h='';
   if(myRole()==='admin'&&S.cfg.stores.length>1)h+='<label class="f">Store<select data-m="ui.store" aria-label="Store">'+S.cfg.stores.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===sc?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select></label>';
-  h+='<div class="seg" role="group" aria-label="Section"><button data-a="pl-sec" data-v="plan" aria-pressed="'+(pl.sec==='plan')+'">Task plan</button><button data-a="pl-sec" data-v="sched" aria-pressed="'+(pl.sec==='sched')+'">Schedule</button></div>';
-  return h+(pl.sec==='sched'?planSched(sc,pl):planTasks(sc));
+  h+='<div class="seg" role="group" aria-label="Section"><button data-a="pl-sec" data-v="plan" aria-pressed="'+(pl.sec==='plan')+'">Task plan</button><button data-a="pl-sec" data-v="rep" aria-pressed="'+(pl.sec==='rep')+'">Repeating</button><button data-a="pl-sec" data-v="sched" aria-pressed="'+(pl.sec==='sched')+'">Schedule</button></div>';
+  return h+(pl.sec==='sched'?planSched(sc,pl):pl.sec==='rep'?planRepeats(sc):planTasks(sc));
 }
 function planSched(sc,pl){
   ensureSched(sc,pl.ws);
@@ -1014,7 +1014,30 @@ function planSched(sc,pl){
   return h;
 }
 function planItems(date,sc){return Object.keys(S.plans).map(k=>Object.assign({id:k},S.plans[k])).filter(p=>p.store===sc&&planApplies(p,date))}
-function planApplies(p,date){return p.active!==false&&date>=p.from&&date<=p.to&&(p.days||[0,1,2,3,4,5,6]).indexOf(parseYmd(date).getDay())>=0}
+function planApplies(p,date){
+  if(p.active===false||date<p.from||date>p.to)return false;
+  const d=parseYmd(date);
+  if(p.mday){const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();return d.getDate()===Math.min(Number(p.mday),last)}
+  return (p.days||[0,1,2,3,4,5,6]).indexOf(d.getDay())>=0;
+}
+const OPEN_END='2099-12-31',SUPRX=/supervisor|manager|lead/i,DN7=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function isSupPerson(uid,date,store){
+  const u=S.users[uid]||{};if(SUPRX.test(u.position||''))return true;
+  return (schedDay(store,date).map[uid]||[]).some(x=>SUPRX.test(x.r||''));
+}
+function audIds(ids,aud,date,store){
+  if(aud!=='team'&&aud!=='sup')return ids;
+  const f=ids.filter(id=>isSupPerson(id,date,store)===(aud==='sup'));
+  return f.length?f:ids;
+}
+const AUD_LABEL={both:'Team members and supervisors',team:'Team members only',sup:'Supervisors only'};
+function repText(p){
+  const ord=[1,2,3,4,5,6,0],ds=p.days||[0,1,2,3,4,5,6],open=!p.to||p.to>='2090';
+  if(p.mday)return 'Monthly on day '+p.mday+(open?'':' until '+fmtDay(p.to));
+  const names=ord.filter(n=>ds.indexOf(n)>=0).map(n=>DN7[n]).join(', ');
+  if(open)return ds.length===7?'Every day':'Weekly on '+names;
+  return fmtDay(p.from)+' to '+fmtDay(p.to)+' · '+(ds.length===7?'every day':names);
+}
 function planMade(p,id,date){return Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.date===date&&t.store===p.store&&(t.plan===id||t.tpl===p.proto.tpl))}
 function planTasks(sc){
   const date=S.ui.date;ensureSched(sc,date);
@@ -1028,7 +1051,7 @@ function planTasks(sc){
     g.forEach(p=>{
       const made=planMade(p,p.id,date),cov=made.length>0;
       h+='<div style="padding:10px 0;border-top:1px dashed var(--line)"><div class="row sb"><b>'+esc(p.proto.title)+'</b><span class="muted small">'+nf(p.pts)+' pts</span></div><div class="muted small">'+
-        (cov?'Assigned to '+made.map(t=>esc(nameOf(t.assignee))).join(', '):date<today?'Not assigned':'Open · '+(p.dist==='all'?'everyone on shift':'one person, fair rotation')+' · assigned automatically at '+esc(fmtHHMM(p.auto||'08:00'))+' if you have not')+'</div>'+
+        (cov?'Assigned to '+made.map(t=>esc(nameOf(t.assignee))).join(', '):date<today?'Not assigned':'Open · '+(p.dist==='all'?'everyone on shift':'one person, fair rotation')+(p.aud==='sup'?' (supervisors)':p.aud==='team'?' (team members)':'')+' · assigned automatically at '+esc(fmtHHMM(p.auto||'08:00'))+' if you have not')+'</div>'+
         '<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px">'+(cov||date<today?'':'<button class="btn small" data-a="plan-auto" data-id="'+esc(p.id)+'">Auto-assign now</button><button class="btn small" data-a="plan-manual" data-id="'+esc(p.id)+'">Choose people</button>')+'<button class="btn small danger" data-a="plan-rm" data-id="'+esc(p.id)+'">Remove from plan</button></div></div>';
     });
     h+='</section>';
@@ -1036,6 +1059,71 @@ function planTasks(sc){
   if(!items.length&&Object.keys(S.plans).length)h+='<div class="card"><p class="muted">Nothing is planned for this day.</p></div>';
   if(Object.keys(S.plans).length)h+='<div class="card"><p class="muted small">To plan more: open Checklists, tick tasks, tap Assign, then choose Plan ahead.</p></div>';
   return h;
+}
+
+/* --- repeating tasks: list, edit, pause, delete --- */
+function planRepeats(sc){
+  const pls=Object.keys(S.plans).map(k=>Object.assign({id:k},S.plans[k])).filter(p=>p.store===sc);
+  const rcs=Object.keys(S.recur).map(k=>Object.assign({id:k},S.recur[k])).filter(r=>r.store===sc);
+  let h='<div class="card"><h4>Repeating tasks</h4><p class="muted small">Repeating tasks go out by shift: whoever is on the schedule for that shift gets them, shared fairly. Edit changes the next tasks. Tasks already created stay as they are. To add more, open Checklists, tick tasks and tap Assign.</p><div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn primary" data-a="plan-all">Automate all daily checklists</button><button class="btn" data-a="tab" data-t="lib">+ Add task</button></div></div>';
+  if(!pls.length&&!rcs.length)return h+'<div class="card"><p class="muted">No repeating tasks yet. Tap Automate all daily checklists above to set everything once.</p></div>';
+  SHIFT_ORDER.forEach(c=>{
+    const g=pls.filter(p=>p.proto.cat===c);if(!g.length)return;
+    h+='<section class="card"><h4>'+esc(SHIFT[c])+'</h4>'+g.map(p=>{const off=p.active===false;
+      return '<div style="padding:10px 0;border-top:1px dashed var(--line)"><div class="row sb"><b>'+esc(p.proto.title)+'</b><span class="muted small">'+nf(p.pts)+' pts'+(off?' · paused':'')+'</span></div>'+
+        '<div class="muted small">'+esc(repText(p))+' · for '+esc((AUD_LABEL[p.aud]||AUD_LABEL.both).toLowerCase())+' · '+(p.dist==='all'?'everyone on shift':'one person, fair rotation')+' · deadline '+esc(fmtHHMM(p.due))+'</div>'+
+        '<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px"><button class="btn small" data-a="rp-edit" data-id="'+esc(p.id)+'">Edit</button><button class="btn small" data-a="rp-toggle" data-id="'+esc(p.id)+'">'+(off?'Resume':'Pause')+'</button><button class="btn small danger" data-a="plan-rm" data-id="'+esc(p.id)+'">Delete</button></div></div>'}).join('')+'</section>';
+  });
+  if(rcs.length)h+='<section class="card"><h4>Assigned to named people</h4><p class="muted small">These older repeating tasks go to the same people every time. Tap By shift to move one to the shift plan.</p>'+rcs.map(r=>{const off=r.active===false;
+    return '<div style="padding:10px 0;border-top:1px dashed var(--line)"><div class="row sb"><b>'+esc(r.proto.title)+'</b><span class="muted small">'+nf(r.pts)+' pts'+(off?' · paused':'')+'</span></div><div class="muted small">'+esc((r.days||[]).length===7?'Every day':(r.days||[]).length?'On '+[1,2,3,4,5,6,0].filter(n=>r.days.indexOf(n)>=0).map(n=>DN7[n]).join(', '):'')+' · '+(r.assignees||[]).map(u=>esc(nameOf(u))).join(', ')+' · deadline '+esc(fmtHHMM(r.due))+'</div>'+
+      '<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px"><button class="btn small" data-a="rr-edit" data-id="'+esc(r.id)+'">Edit</button><button class="btn small" data-a="rr-toggle" data-id="'+esc(r.id)+'">'+(off?'Resume':'Pause')+'</button><button class="btn small" data-a="rr-conv" data-id="'+esc(r.id)+'">By shift</button><button class="btn small danger" data-a="rr-del" data-id="'+esc(r.id)+'">Delete</button></div></div>'}).join('')+'</section>';
+  return h;
+}
+function sheetRepEdit(){
+  const e=S.ui.pe;if(!e)return '';
+  const dayBtns=(list,act)=>[1,2,3,4,5,6,0].map(n=>'<button class="btn small" data-a="'+act+'" data-d="'+n+'" aria-pressed="'+(list.indexOf(n)>=0)+'" style="'+(list.indexOf(n)>=0?'background:var(--accent);color:#fff':'')+'">'+DN7[n]+'</button>').join('');
+  let h='<div class="card"><b>'+esc(e.title)+'</b>';
+  if(e.kind==='plan'){
+    h+='<label class="f">For<select data-m="ui.pe.aud">'+[['both','Team members and supervisors on that shift'],['team','Team members only'],['sup','Supervisors only']].map(o=>'<option value="'+o[0]+'"'+(e.aud===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>'+
+      '<label class="f">Who gets it<select data-m="ui.pe.dist"><option value="one"'+(e.dist!=='all'?' selected':'')+'>One person on that shift (fair rotation)</option><option value="all"'+(e.dist==='all'?' selected':'')+'>Everyone on that shift</option></select></label>';
+  }
+  h+='<div class="grid cols"><label class="f">Points<input type="number" min="0" step="0.5" inputmode="decimal" data-m="ui.pe.pts" value="'+esc(e.pts)+'"></label><label class="f">Deadline<input type="time" data-m="ui.pe.due" value="'+esc(e.due)+'"></label></div>';
+  if(e.kind==='plan'){
+    h+='<label class="f">Assign automatically at this time if I have not<input type="time" data-m="ui.pe.auto" value="'+esc(e.auto)+'"></label>'+
+      '<label class="f">Repeat<select data-m="ui.pe.prep">'+[['daily','Every day'],['weekly','Every week, on chosen days'],['monthly','Every month, on one date'],['range','Only between two dates']].map(o=>'<option value="'+o[0]+'"'+(e.prep===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>'+
+      (e.prep==='weekly'?'<div class="row" style="flex-wrap:wrap;gap:6px"><span class="muted small">On:</span>'+dayBtns(e.days,'pe-day')+'</div>':'')+
+      (e.prep==='monthly'?'<label class="f">Day of the month<input type="number" min="1" max="31" inputmode="numeric" data-m="ui.pe.mday" value="'+esc(e.mday)+'"></label>':'')+
+      (e.prep==='range'?'<div class="grid cols"><label class="f">From<input type="date" data-m="ui.pe.from" value="'+esc(e.from)+'"></label><label class="f">To<input type="date" data-m="ui.pe.to" value="'+esc(e.to)+'"></label></div><div class="row" style="flex-wrap:wrap;gap:6px"><span class="muted small">Days:</span>'+dayBtns(e.days,'pe-day')+'</div>':'');
+  }else{
+    h+='<div class="row" style="flex-wrap:wrap;gap:6px"><span class="muted small">Days:</span>'+dayBtns(e.days,'pe-day')+'</div>';
+  }
+  h+='<label class="row"><input type="checkbox" data-m="ui.pe.on" '+(e.on?'checked':'')+'> Active</label></div>';
+  h+='<div class="sticky-act" style="bottom:12px"><span class="grow small">Changes apply to the next tasks. Tasks already created stay.</span><button class="btn primary" data-a="pe-save">Save</button></div>';
+  return sheetFrame('Edit repeating task',h);
+}
+async function saveRepEdit(){
+  const e=S.ui.pe;if(!e)return;
+  try{
+    if(e.kind==='plan'){
+      const old=S.plans[e.id];if(!old){toast('That task no longer exists');return}
+      const today=ymd(new Date(NOW()));
+      let from=e.from,to=e.to,days=(e.days||[]).slice(),mday=0;
+      if(e.prep==='daily'){from=old.from&&old.from<today?old.from:today;to=OPEN_END;days=[0,1,2,3,4,5,6]}
+      else if(e.prep==='weekly'){from=old.from&&old.from<today?old.from:today;to=OPEN_END;if(!days.length){toast('Choose at least one weekday');return}}
+      else if(e.prep==='monthly'){mday=Math.round(Number(e.mday));if(!(mday>=1&&mday<=31)){toast('Choose a day from 1 to 31');return}from=old.from&&old.from<today?old.from:today;to=OPEN_END;days=[0,1,2,3,4,5,6]}
+      else{if(!from||!to||to<from){toast('Choose a valid date range');return}if(!days.length){toast('Choose at least one weekday');return}}
+      const doc=Object.assign({},old,{aud:e.aud,dist:e.dist==='all'?'all':'one',pts:Number(e.pts),due:e.due,auto:e.auto||old.auto,rep:e.prep,from,to,days,mday,active:!!e.on,edited:Date.now()});
+      await DB.doc('plans/'+e.id).set(doc);S.plans[e.id]=doc;
+    }else{
+      const old=S.recur[e.id];if(!old){toast('That task no longer exists');return}
+      if(!(e.days||[]).length){toast('Choose at least one weekday');return}
+      const doc=Object.assign({},old,{pts:Number(e.pts),due:e.due,days:e.days.slice(),active:!!e.on});
+      await DB.doc('recur/'+e.id).set(doc);S.recur[e.id]=doc;
+    }
+    await audit('repeat-edit',null,'repeating task edited: '+e.title);
+    S.sheet=null;S.ui.pe=null;toast('Saved');planSoon();recurSoon();
+  }catch(err){toast('Could not save: '+(err&&err.message||'try again'))}
+  render(true);
 }
 
 /* --- automatic distribution of planned tasks --- */
@@ -1066,6 +1154,7 @@ async function distributePlan(id,p,date,force){
     ids=employees(sc).filter(u=>u.active!==false).map(u=>u.id);
     if(!ids.length)return 0;
   }
+  ids=audIds(ids,p.aud,date,sc);
   const chosen=p.dist==='all'?ids:[pickFair(ids,p,date)];
   let n=0;
   for(const uid of chosen){
@@ -1111,11 +1200,18 @@ function asgModeSeg(){
 }
 function sheetPlanAsg(){
   const a=S.ui.asg;
-  let h=asgModeSeg()+'<div class="card"><h4>When</h4><div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn small" data-a="asg-range" data-v="week">This week</button><button class="btn small" data-a="asg-range" data-v="nweek">Next week</button><button class="btn small" data-a="asg-range" data-v="month">This month</button><button class="btn small" data-a="asg-range" data-v="nmonth">Next month</button></div>'+
-    '<div class="grid cols"><label class="f">From<input type="date" data-m="ui.asg.from" value="'+esc(a.from)+'"></label><label class="f">To<input type="date" data-m="ui.asg.to" value="'+esc(a.to)+'"></label></div>'+
-    '<div class="row" style="flex-wrap:wrap;gap:6px"><span class="muted small">Days:</span>'+[1,2,3,4,5,6,0].map(n=>'<button class="btn small" data-a="asg-pday" data-d="'+n+'" aria-pressed="'+(a.pdays.indexOf(n)>=0)+'" style="'+(a.pdays.indexOf(n)>=0?'background:var(--accent);color:#fff':'')+'">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][n]+'</button>').join('')+'</div></div>';
+  const prep=a.prep||'daily';
+  const dayBtns=(list,act)=>[1,2,3,4,5,6,0].map(n=>'<button class="btn small" data-a="'+act+'" data-d="'+n+'" aria-pressed="'+(list.indexOf(n)>=0)+'" style="'+(list.indexOf(n)>=0?'background:var(--accent);color:#fff':'')+'">'+DN7[n]+'</button>').join('');
+  let h=asgModeSeg()+'<div class="card"><h4>Repeat</h4><label class="f">How often<select data-m="ui.asg.prep">'+[['daily','Every day'],['weekly','Every week, on chosen days'],['monthly','Every month, on one date'],['range','Only between two dates']].map(o=>'<option value="'+o[0]+'"'+(prep===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>'+
+    (prep==='daily'?'<p class="muted small">Goes out every day until you pause, edit or delete it (Plan tab, Repeating).</p>':'')+
+    (prep==='weekly'?'<div class="row" style="flex-wrap:wrap;gap:6px"><span class="muted small">On:</span>'+dayBtns(a.wdays,'asg-pday')+'</div>':'')+
+    (prep==='monthly'?'<label class="f">Day of the month<input type="number" min="1" max="31" inputmode="numeric" data-m="ui.asg.mday" value="'+esc(a.mday)+'"></label><p class="muted small">In shorter months it goes out on the last day of the month.</p>':'')+
+    (prep==='range'?'<div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn small" data-a="asg-range" data-v="week">This week</button><button class="btn small" data-a="asg-range" data-v="nweek">Next week</button><button class="btn small" data-a="asg-range" data-v="month">This month</button><button class="btn small" data-a="asg-range" data-v="nmonth">Next month</button></div>'+
+      '<div class="grid cols"><label class="f">From<input type="date" data-m="ui.asg.from" value="'+esc(a.from)+'"></label><label class="f">To<input type="date" data-m="ui.asg.to" value="'+esc(a.to)+'"></label></div>'+
+      '<div class="row" style="flex-wrap:wrap;gap:6px"><span class="muted small">Days:</span>'+dayBtns(a.pdays,'asg-pday')+'</div>':'')+'</div>';
   h+='<div class="grid">'+a.ids.map(id=>{const t=tplById(id),r=a.rows[id];
     return '<div class="card"><div class="row sb"><div class="grow"><b>'+esc(t.title)+'</b><div class="muted small">'+esc(SHIFT[t.cat])+' shift</div></div><button class="btn small icon" data-a="asg-rm" data-id="'+esc(id)+'" aria-label="Remove">✕</button></div>'+
+      '<label class="f">For<select data-m="ui.asg.rows.'+esc(id)+'.aud">'+[['both','Team members and supervisors on that shift'],['team','Team members only'],['sup','Supervisors only']].map(o=>'<option value="'+o[0]+'"'+((r.aud||'both')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>'+
       '<label class="f">Who gets it<select data-m="ui.asg.rows.'+esc(id)+'.dist"><option value="one"'+(r.dist!=='all'?' selected':'')+'>One person on that shift (fair rotation)</option><option value="all"'+(r.dist==='all'?' selected':'')+'>Everyone on that shift</option></select></label>'+
       '<div class="grid cols"><label class="f">Points<input type="number" min="0" step="0.5" inputmode="decimal" data-m="ui.asg.rows.'+esc(id)+'.pts" value="'+esc(r.pts)+'"></label><label class="f">Deadline<input type="time" data-m="ui.asg.rows.'+esc(id)+'.due" value="'+esc(r.due)+'"></label></div>'+
       '<label class="f">Assign automatically at this time if I have not<input type="time" data-m="ui.asg.rows.'+esc(id)+'.auto" value="'+esc(r.auto||AUTO_AT[t.cat]||'08:00')+'"></label></div>'}).join('')+'</div>';
@@ -1125,15 +1221,22 @@ function sheetPlanAsg(){
 }
 async function savePlan(){
   const a=S.ui.asg;
-  if(!a.from||!a.to||a.to<a.from){toast('Choose a valid date range');return}
-  if(!(a.pdays||[]).length){toast('Choose at least one weekday');return}
+  const prep=a.prep||'daily',today=ymd(new Date(NOW()));
+  let from=a.from,to=a.to,days=(a.pdays||[]).slice(),mday=0;
+  if(prep==='daily'){from=today;to=OPEN_END;days=[0,1,2,3,4,5,6]}
+  else if(prep==='weekly'){from=today;to=OPEN_END;days=(a.wdays||[]).slice();if(!days.length){toast('Choose at least one weekday');return}}
+  else if(prep==='monthly'){mday=Math.round(Number(a.mday));if(!(mday>=1&&mday<=31)){toast('Choose a day from 1 to 31');return}from=today;to=OPEN_END;days=[0,1,2,3,4,5,6]}
+  else{
+    if(!from||!to||to<from){toast('Choose a valid date range');return}
+    if(!days.length){toast('Choose at least one weekday');return}
+  }
   try{
     for(const id of a.ids){
       const t=tplById(id),r=a.rows[id],pid=rid();
-      const doc={store:a.store,proto:{tpl:t.id,title:t.title,instr:t.instr,cat:t.cat,slots:t.slots||[],cps:t.cps||[],pri:t.pri||'Normal',safety:!!t.safety,mand:t.mand!==false},from:a.from,to:a.to,days:a.pdays.slice(),dist:r.dist==='all'?'all':'one',pts:Number(r.pts),due:r.due,auto:r.auto||AUTO_AT[t.cat]||'08:00',active:true,by:S.me.id,at:Date.now()};
+      const doc={store:a.store,proto:{tpl:t.id,title:t.title,instr:t.instr,cat:t.cat,slots:t.slots||[],cps:t.cps||[],pri:t.pri||'Normal',safety:!!t.safety,mand:t.mand!==false},from,to,days,rep:prep,mday,aud:r.aud||'both',dist:r.dist==='all'?'all':'one',pts:Number(r.pts),due:r.due,auto:r.auto||AUTO_AT[t.cat]||'08:00',active:true,by:S.me.id,at:Date.now()};
       await DB.doc('plans/'+pid).set(doc);S.plans[pid]=doc;
     }
-    await audit('plan',null,a.ids.length+' task(s) planned '+a.from+' to '+a.to);
+    await audit('plan',null,a.ids.length+' task(s) planned: '+prep);
     S.sheet=null;S.ui.sel={};S.tab='plan';S.ui.pl=Object.assign(S.ui.pl||{ws:weekStartOf(ymd(new Date(NOW())))},{sec:'plan'});
     toast('Plan saved');planSoon();
   }catch(e){toast('Could not save the plan: '+(e&&e.message||'try again'))}
@@ -1427,6 +1530,7 @@ function viewSupTasks(){
   const handed=t=>['submitted','awaiting','verified','excused'].indexOf(statusOf(t))>=0;
   const total=dayAll.length,doneN=dayAll.filter(handed).length,ver=dayAll.filter(t=>statusOf(t)==='verified').length;
   let h='<div class="card"><div class="row sb"><div><h4>Shift progress</h4><div class="big mono">'+doneN+' / '+total+'</div><div class="muted small">tasks done and handed in</div></div><div style="text-align:right"><h4>Verified</h4><div class="big">'+ver+'</div></div></div><div class="bar2 ok"><i style="width:'+(total?100*doneN/total:0)+'%"></i></div></div>';
+  h+=dayScoreCard(sc,date,false);
   h+=dayNav()+shiftSeg();
   h+='<label class="f">Person<select data-m="ui.supWho" aria-label="Person"><option value="all"'+(pick==='all'?' selected':'')+'>Everyone (person by person)</option>'+people.map(u=>'<option value="'+esc(u.id)+'"'+(pick===u.id?' selected':'')+'>'+esc(nameOf(u.id))+(sd.map[u.id]?' · '+esc(fmtShifts(sd.map[u.id])):sd.has?' · off today':'')+'</option>').join('')+'</select></label>';
   if(!people.length)h+='<div class="banner warn"><b>No people yet.</b> Ask your manager to add the team.</div>';
@@ -1533,6 +1637,7 @@ function viewBoard(){
   let h='';
   if(myRole()==='admin'&&S.cfg.stores.length>1)h+='<label class="f">Store<select data-m="ui.store" aria-label="Store">'+S.cfg.stores.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===sc?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select></label>';
   if(!employees(sc).length)h+='<div class="banner warn"><b>No employees yet.</b> '+(myRole()==='admin'?'Open the Admin tab to add people.':'Ask your administrator to add employees.')+'</div>';
+  h+=dayScoreCard(sc,date,true);
   h+='<section class="grid"><h4>Needs your review · '+review.length+'</h4>'+(review.length?'<div class="grid cols">'+review.map(t=>ticket(t,true)).join('')+'</div>':'<div class="card"><p class="muted">Nothing is waiting. Submissions appear here the moment an employee sends them.</p></div>')+'</section>';
   h+='<h4>Day view</h4>'+dayNav()+shiftSeg();
   h+='<div class="seg" role="group" aria-label="Status">'+[['all','All']].concat(Object.keys(GROUPS).map(g=>[g,GROUP_LABEL[g]+' '+counts[g]])).map(i=>'<button data-a="stf" data-v="'+i[0]+'" aria-pressed="'+(S.ui.stFilter===i[0])+'">'+esc(i[1])+'</button>').join('')+'</div>';
@@ -1559,9 +1664,9 @@ function viewLib(){
 }
 function openAssign(ids){
   const rows={};ids.forEach(id=>{const t=tplById(id);if(t)rows[id]={who:'',pts:t.pts,due:t.due}});
-  ids.forEach(id=>{if(rows[id]){const t=tplById(id);rows[id].dist='one';rows[id].auto=AUTO_AT[t.cat]||'08:00'}});
+  ids.forEach(id=>{if(rows[id]){const t=tplById(id);rows[id].dist='one';rows[id].aud='both';rows[id].auto=AUTO_AT[t.cat]||'08:00'}});
   const pr0=planRange('week');
-  S.ui.asg={ids:ids.filter(id=>rows[id]),rows,date:ymd(new Date()),store:scopeStore(),grp:{},rec:'none',days:[1,2,3,4,5],mode:'now',from:pr0[0],to:pr0[1],pdays:[0,1,2,3,4,5,6],showAll:false,planId:null};
+  S.ui.asg={ids:ids.filter(id=>rows[id]),rows,date:ymd(new Date()),store:scopeStore(),grp:{},rec:'none',days:[1,2,3,4,5],mode:'plan',prep:'daily',mday:new Date(NOW()).getDate(),wdays:[new Date(NOW()).getDay()],from:pr0[0],to:pr0[1],pdays:[0,1,2,3,4,5,6],showAll:false,planId:null};
   S.sheet={type:'assign'};render(true);
 }
 function asgTargets(token){
@@ -1668,6 +1773,7 @@ function sheetHTML(){
   try{
     if(s.type==='task')return sheetTask();
     if(s.type==='assign')return sheetAssign();
+    if(s.type==='pedit')return sheetRepEdit();
     if(s.type==='edit')return sheetEdit();
     if(s.type==='bell')return sheetBell();
     if(s.type==='emp')return sheetEmp();
@@ -1704,6 +1810,7 @@ function sheetTask(){
   const locked=!own||st==='verified'||st==='excused'||submitted;
   let h='<div class="row">'+chip(st)+'<span class="tag">'+esc(SHIFT[t.cat])+'</span>'+(t.pri!=='Normal'?'<span class="tag'+(t.pri==='Critical'?' crit':'')+'">'+esc(t.pri)+'</span>':'')+(t.safety?'<span class="tag">Food safety</span>':'')+(t.mand?'':'<span class="tag">Optional</span>')+'</div>';
   h+='<div class="grid cols"><div class="card"><h4>Assigned to</h4><b>'+who(t.assignee)+'</b></div><div class="card"><h4>Deadline</h4><b>'+esc(fmtDay(t.date))+', '+esc(fmtHHMM(t.due))+'</b></div><div class="card"><h4>Points</h4><b class="mono">'+(st==='verified'&&v?nf(v.pts)+' of ':'')+nf(t.pts)+'</b></div></div>';
+  if((st==='submitted'||st==='awaiting')&&sub){const ex=award(t,sub,'approved',{});h+='<div class="banner"><b>Under review.</b> Expected score: '+nf(ex.pts)+' of '+nf(t.pts)+' points ('+(t.pts?Math.round(100*ex.pts/t.pts):0)+'%) once your manager approves'+(ex.late?', because it was handed in late':'')+'.</div>'}
   if(st==='rejected'&&v)h+='<div class="banner bad"><b>Rejected.</b> '+esc(v.note||'Rework required.')+'</div>';
   if(st==='verified'&&v)h+='<div class="banner ok"><b>Verified, +'+nf(v.pts)+' points.</b> '+esc(v.why||'')+(v.note?' '+esc(v.note):'')+'</div>';
   if(st==='excused'&&v)h+='<div class="banner"><b>Excused by manager.</b> '+esc(v.note||'')+'</div>';
@@ -1783,6 +1890,87 @@ function sheetEmp(){
 /* ---------- reports ---------- */
 function tableHTML(heads,rows,nums){
   return '<div class="scroll"><table class="tbl"><thead><tr>'+heads.map((x,i)=>'<th'+(nums&&nums.indexOf(i)>=0?' class="n"':'')+'>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((c,i)=>'<td'+(nums&&nums.indexOf(i)>=0?' class="n"':'')+'>'+esc(c)+'</td>').join('')+'</tr>').join('')+(rows.length?'':'<tr><td colspan="'+heads.length+'" class="muted">No data for this month yet.</td></tr>')+'</tbody></table></div>';
+}
+
+/* ---------- daily score, printable daily sheet, one-tap approval and automation ---------- */
+function expectedPts(t){
+  const st=statusOf(t),sub=subOf(t),v=S.verifs[t.id];
+  if(st==='excused')return null;
+  if(st==='verified')return (v&&v.pts)||0;
+  if((st==='submitted'||st==='awaiting')&&sub)return award(t,sub,'approved',{}).pts;
+  return 0;
+}
+function daySummary(sc,date){
+  const list=Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.store===sc&&t.date===date);
+  let possible=0,exp=0,ver=0;
+  list.forEach(t=>{const e=expectedPts(t);if(e===null)return;possible+=t.pts||0;exp+=e;if(statusOf(t)==='verified')ver+=e});
+  return {list,possible:r1(possible),exp:r1(exp),ver:r1(ver),pct:possible?Math.round(100*exp/possible):0};
+}
+function dayScoreCard(sc,date,mgr){
+  const s=daySummary(sc,date);
+  return '<div class="card"><div class="row sb"><div><h4>Expected score</h4><div class="big mono">'+s.pct+'%</div><div class="muted small">'+nf(s.exp)+' of '+nf(s.possible)+' pts if everything handed in is approved. Verified so far: '+nf(s.ver)+' pts.</div></div></div><div class="bar2 ok"><i style="width:'+s.pct+'%"></i></div>'+
+    '<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px"><button class="btn primary" data-a="print-day">Print or save daily sheet (PDF)</button>'+(mgr?'<button class="btn" data-a="approve-all">Approve all on-time</button><button class="btn" data-a="tab" data-t="lib">+ Add task</button>':'')+'</div></div>';
+}
+function printHtml(html){
+  const f=document.createElement('iframe');
+  f.style.cssText='position:fixed;left:-9999px;top:0;width:820px;height:1100px;border:0';
+  document.body.appendChild(f);
+  const d=f.contentWindow.document;d.open();d.write(html);d.close();
+  setTimeout(()=>{
+    try{f.contentWindow.focus();f.contentWindow.print()}
+    catch(e){try{window.open(URL.createObjectURL(new Blob([html],{type:'text/html'})),'_blank')}catch(e2){toast('Could not open the print screen')}}
+    setTimeout(()=>{try{f.remove()}catch(e){}},120000);
+  },400);
+}
+function dailySheetHTML(sc,date){
+  const sm=daySummary(sc,date),list=sm.list.slice().sort((a,b)=>SHIFT_ORDER.indexOf(a.cat)-SHIFT_ORDER.indexOf(b.cat)||(a.dueTs||0)-(b.dueTs||0));
+  const stt=t=>statusOf(t),done=['verified','submitted','awaiting','excused'],pend=['progress','notstarted'],bad=['overdue','rejected'];
+  const LBL={verified:'Verified',submitted:'Submitted, under review',awaiting:'Under review',excused:'Excused',progress:'In progress',notstarted:'Not started',overdue:'NOT DONE (overdue)',rejected:'Rejected, redo'};
+  const cnt=a=>list.filter(t=>a.indexOf(stt(t))>=0).length;
+  const sub=t=>{const x=subOf(t);return x&&x.submittedAt?fmtDT(x.submittedAt):''};
+  const row=(t,withSub)=>{const e=expectedPts(t);return '<tr><td>'+esc(t.title)+'</td><td>'+esc(SHIFT[t.cat])+'</td><td>'+esc(nameOf(t.assignee))+'</td><td>'+esc(fmtHHMM(t.due))+'</td><td>'+esc(LBL[stt(t)])+'</td>'+(withSub?'<td>'+esc(sub(t))+'</td>':'')+'<td class="n">'+(e===null?'-':nf(e))+' / '+nf(t.pts)+'</td></tr>'};
+  const tbl=(heads,rows)=>'<table><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+heads.length+'">None</td></tr>')+'</tbody></table>';
+  const notdone=list.filter(t=>bad.indexOf(stt(t))>=0),pending=list.filter(t=>pend.indexOf(stt(t))>=0),completed=list.filter(t=>done.indexOf(stt(t))>=0);
+  const people={};list.forEach(t=>{const p=people[t.assignee]||(people[t.assignee]={n:0,d:0,e:0,pos:0});p.n++;const e=expectedPts(t);if(done.indexOf(stt(t))>=0)p.d++;if(e!==null){p.e+=e;p.pos+=t.pts||0}});
+  const prow=Object.keys(people).sort((a,b)=>nameOf(a).localeCompare(nameOf(b))).map(u=>{const p=people[u];return '<tr><td>'+esc(nameOf(u))+'</td><td class="n">'+p.d+' / '+p.n+'</td><td class="n">'+nf(r1(p.e))+' / '+nf(r1(p.pos))+'</td><td class="n">'+(p.pos?Math.round(100*p.e/p.pos):0)+'%</td></tr>'}).join('');
+  const css='body{font:12px/1.4 Arial,Helvetica,sans-serif;color:#111;margin:18px}h1{font-size:20px;margin:0 0 2px}h2{font-size:14px;margin:16px 0 6px;border-bottom:2px solid #111;padding-bottom:3px}table{width:100%;border-collapse:collapse;margin-bottom:6px}th,td{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eee}td.n{text-align:right;white-space:nowrap}.sum td{font-size:13px}.sig{display:flex;gap:30px;margin-top:34px}.sig div{flex:1;border-top:1px solid #111;padding-top:4px}.note{color:#444;font-size:11px;margin-top:6px}tr{page-break-inside:avoid}@page{margin:12mm}';
+  return '<!doctype html><html><head><meta charset="utf-8"><title>Daily task sheet '+esc(date)+'</title><style>'+css+'</style></head><body>'+
+    '<h1>Daily task sheet</h1><div>'+esc(storeName(sc))+' · '+esc(fmtDay(date))+' '+esc(date)+'</div><div class="note">Printed '+esc(fmtDT(NOW()))+' by '+esc(nameOf(S.me.id))+'</div>'+
+    '<h2>Summary</h2><table class="sum"><tr><td>Tasks today</td><td class="n">'+list.length+'</td><td>Completed (verified)</td><td class="n">'+cnt(['verified'])+'</td></tr><tr><td>Submitted, under review</td><td class="n">'+cnt(['submitted','awaiting'])+'</td><td>Pending (not finished yet)</td><td class="n">'+cnt(pend)+'</td></tr><tr><td>Not done (overdue) or rejected</td><td class="n">'+cnt(bad)+'</td><td>Excused</td><td class="n">'+cnt(['excused'])+'</td></tr>'+
+    '<tr><td><b>Expected score</b></td><td class="n"><b>'+sm.pct+'%</b></td><td>Points expected / possible</td><td class="n">'+nf(sm.exp)+' / '+nf(sm.possible)+'</td></tr></table>'+
+    '<div class="note">Expected score assumes every task that has been handed in is approved by the manager. Tasks not handed in score 0. Final points are set when the manager verifies.</div>'+
+    '<h2>Not done or rejected ('+notdone.length+')</h2>'+tbl(['Task','Shift','Assigned to','Deadline','Status','Pts expected / possible'],notdone.map(t=>row(t,false)).join(''))+
+    '<h2>Pending ('+pending.length+')</h2>'+tbl(['Task','Shift','Assigned to','Deadline','Status','Pts expected / possible'],pending.map(t=>row(t,false)).join(''))+
+    '<h2>Completed and handed in ('+completed.length+')</h2>'+tbl(['Task','Shift','Done by','Deadline','Status','Handed in','Pts expected / possible'],completed.map(t=>row(t,true)).join(''))+
+    '<h2>By person</h2>'+tbl(['Person','Tasks done','Points expected / possible','Expected score'],prow)+
+    '<div class="sig"><div>Closing shift manager (name and signature)</div><div>Reviewed by manager</div><div>Date and time</div></div></body></html>';
+}
+function printDaily(){printHtml(dailySheetHTML(scopeStore(),S.ui.date))}
+async function approveAllComplete(){
+  const sc=scopeStore(),date=S.ui.date;
+  const all=Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.store===sc&&t.date===date&&statusOf(t)==='submitted'&&(t.assignee!==S.me.id||myRole()==='admin'));
+  const list=all.filter(t=>!isLate(subOf(t),t)&&t.pri!=='Critical'),skipped=all.length-list.length;
+  if(!list.length){toast(all.length?'Only late or critical tasks are waiting. Review them one by one.':'Nothing is waiting for approval');return}
+  if(typeof confirm==='function'&&!confirm('Approve '+list.length+' task'+(list.length===1?'':'s')+' handed in on time with full points?'+(skipped?' '+skipped+' late or critical task'+(skipped===1?'':'s')+' will stay for you to review.':'')))return;
+  let n=0;
+  for(const t of list){try{await decide(t,'approved',{});n++}catch(e){}}
+  toast(n+' approved'+(skipped?', '+skipped+' left to review':''));changed();render(true);
+}
+async function automateAll(){
+  const sc=scopeStore(),have={};
+  Object.keys(S.plans).forEach(k=>{const p=S.plans[k];if(p.store===sc&&p.active!==false)have[p.proto.tpl]=1});
+  const list=tplList().filter(t=>!have[t.id]);
+  if(!list.length){toast('Every checklist task is already automated');return}
+  if(typeof confirm==='function'&&!confirm('Set '+list.length+' checklist task'+(list.length===1?'':'s')+' to repeat every day by shift? Whoever is on the schedule gets them, shared fairly. You can edit or pause any of them in Repeating.'))return;
+  const today=ymd(new Date(NOW()));
+  try{
+    for(const t of list){
+      const pid=rid(),doc={store:sc,proto:{tpl:t.id,title:t.title,instr:t.instr,cat:t.cat,slots:t.slots||[],cps:t.cps||[],pri:t.pri||'Normal',safety:!!t.safety,mand:t.mand!==false},from:today,to:OPEN_END,days:[0,1,2,3,4,5,6],rep:'daily',mday:0,aud:'both',dist:'one',pts:Number(t.pts),due:t.due,auto:AUTO_AT[t.cat]||'08:00',active:true,by:S.me.id,at:Date.now()};
+      await DB.doc('plans/'+pid).set(doc);S.plans[pid]=doc;
+    }
+    await audit('plan',null,list.length+' task(s) automated daily');toast(list.length+' tasks set to repeat daily');planSoon();
+  }catch(e){toast('Could not set it up: '+(e&&e.message||'try again'))}
+  render(true);
 }
 function viewReports(){
   const sc=scopeStore(),rep=reportData(S.month,sc);
@@ -2203,12 +2391,30 @@ Object.assign(ACT,{
   },
   'plan-auto':d=>{const p=S.plans[d.id];if(!p)return;distributePlan(d.id,p,S.ui.date,true).then(n=>{toast(n?n+' task'+(n===1?'':'s')+' assigned':'Nothing to assign');changed();render(true)}).catch(e=>toast('Could not assign: '+(e&&e.message||'try again')))},
   'plan-manual':d=>{const p=S.plans[d.id];if(!p||!tplById(p.proto.tpl)){toast('That checklist task no longer exists');return}
-    openAssign([p.proto.tpl]);const a=S.ui.asg;a.date=S.ui.date;a.store=p.store;a.planId=d.id;a.rows[p.proto.tpl].pts=p.pts;a.rows[p.proto.tpl].due=p.due},
+    openAssign([p.proto.tpl]);const a=S.ui.asg;a.mode='now';a.date=S.ui.date;a.store=p.store;a.planId=d.id;a.rows[p.proto.tpl].pts=p.pts;a.rows[p.proto.tpl].due=p.due},
   'plan-rm':d=>{if(typeof confirm==='function'&&!confirm('Remove this task from the plan? Tasks already assigned stay.'))return;
     DB.doc('plans/'+d.id).delete().then(()=>{delete S.plans[d.id];changed();render(true)}).catch(()=>toast('Could not remove'))},
+  'rp-edit':d=>{const p=S.plans[d.id];if(!p)return;
+    S.ui.pe={kind:'plan',id:d.id,title:p.proto.title,aud:p.aud||'both',dist:p.dist==='all'?'all':'one',pts:p.pts,due:p.due,auto:p.auto||'08:00',prep:p.rep||(p.mday?'monthly':(p.to&&p.to<'2090'?'range':((p.days||[]).length===7?'daily':'weekly'))),mday:p.mday||new Date(NOW()).getDate(),days:(p.days||[0,1,2,3,4,5,6]).slice(),from:p.from,to:p.to<'2090'?p.to:addDaysStr(p.from,30),on:p.active!==false};
+    S.sheet={type:'pedit'}},
+  'rp-toggle':d=>{const p=S.plans[d.id];if(!p)return;const doc=Object.assign({},p,{active:p.active===false});
+    DB.doc('plans/'+d.id).set(doc).then(()=>{S.plans[d.id]=doc;changed();render(true);planSoon()}).catch(()=>toast('Could not change it'))},
+  'rr-edit':d=>{const r=S.recur[d.id];if(!r)return;S.ui.pe={kind:'recur',id:d.id,title:r.proto.title,pts:r.pts,due:r.due,days:(r.days||[]).slice(),on:r.active!==false};S.sheet={type:'pedit'}},
+  'rr-toggle':d=>{const r=S.recur[d.id];if(!r)return;const doc=Object.assign({},r,{active:r.active===false});
+    DB.doc('recur/'+d.id).set(doc).then(()=>{S.recur[d.id]=doc;changed();render(true)}).catch(()=>toast('Could not change it'))},
+  'rr-del':d=>{if(typeof confirm==='function'&&!confirm('Delete this repeating task? Tasks already created stay.'))return;
+    DB.doc('recur/'+d.id).delete().then(()=>{delete S.recur[d.id];changed();render(true)}).catch(()=>toast('Could not delete'))},
+  'rr-conv':d=>{const r=S.recur[d.id];if(!r)return;if(typeof confirm==='function'&&!confirm('Move this task to the shift plan? It will go to whoever is on that shift, not the same people.'))return;
+    const pid=rid(),today=ymd(new Date(NOW())),doc={store:r.store,proto:r.proto,from:today,to:OPEN_END,days:(r.days||[0,1,2,3,4,5,6]).slice(),rep:(r.days||[]).length===7?'daily':'weekly',mday:0,aud:'both',dist:'one',pts:Number(r.pts),due:r.due,auto:AUTO_AT[r.proto.cat]||'08:00',active:true,by:S.me.id,at:Date.now()};
+    DB.doc('plans/'+pid).set(doc).then(()=>{S.plans[pid]=doc;const od=Object.assign({},r,{active:false});return DB.doc('recur/'+d.id).set(od).then(()=>{S.recur[d.id]=od})}).then(()=>{toast('Moved to the shift plan');changed();render(true);planSoon()}).catch(()=>toast('Could not move it'))},
+  'pe-day':d=>{const e=S.ui.pe,n=Number(d.d),i=e.days.indexOf(n);if(i>=0)e.days.splice(i,1);else e.days.push(n)},
+  'pe-save':()=>{saveRepEdit()},
+  'print-day':()=>{printDaily()},
+  'approve-all':()=>{approveAllComplete()},
+  'plan-all':()=>{automateAll()},
   'asg-mode':d=>{S.ui.asg.mode=d.v},
   'asg-range':d=>{const r=planRange(d.v);S.ui.asg.from=r[0];S.ui.asg.to=r[1]},
-  'asg-pday':d=>{const a=S.ui.asg,n=Number(d.d),i=a.pdays.indexOf(n);if(i>=0)a.pdays.splice(i,1);else a.pdays.push(n)},
+  'asg-pday':d=>{const a=S.ui.asg,n=Number(d.d),l=a.prep==='weekly'?a.wdays:a.pdays,i=l.indexOf(n);if(i>=0)l.splice(i,1);else l.push(n)},
   'asg-showall':()=>{S.ui.asg.showAll=!S.ui.asg.showAll},
   'portal-go':()=>{createPortal()},
   'portal-new':()=>{S.ui.pt={name:'',code:'',pw:'',err:'',busy:false,done:null}},
