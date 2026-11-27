@@ -264,7 +264,8 @@ const DEFAULT_CFG={
   positions:['Team Member','Shift Lead','Cook','Cashier','Driver'],
   scoring:{partialPct:50,latePct:0,graceMin:0},
   kpi:{completion:40,quality:25,safety:20,accountability:15},
-  strictCamera:true
+  strictCamera:true,
+  auto:{on:false,afterMin:60,skipCritical:true,skipSafety:true,spotPct:10}
 };
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -477,9 +478,9 @@ function startData(){
   const sc=scopeStore();
   const uq=role==='admin'?DB.collection('users'):DB.collection('users').where('store','==',sc);
   U(listen(uq,(m,f)=>{S.users=m;mark('users');resolveProfiles();ensureMgr();syncSubs();changed();if(S.ready&&!f)recurSoon()},()=>{S.users={};mark('users');changed()}));
-  U(DB.doc('cfg/main').onSnapshot(s=>{const d=s.exists?s.data():null;S.cfgRaw=!!d;S.cfg=Object.assign(clone(DEFAULT_CFG),d||{});S.cfg.scoring=Object.assign({},DEFAULT_CFG.scoring,(d||{}).scoring||{});S.cfg.kpi=Object.assign({},DEFAULT_CFG.kpi,(d||{}).kpi||{});mark('cfg');changed()},e=>{mark('cfg');changed()}));
+  U(DB.doc('cfg/main').onSnapshot(s=>{const d=s.exists?s.data():null;S.cfgRaw=!!d;S.cfg=Object.assign(clone(DEFAULT_CFG),d||{});S.cfg.scoring=Object.assign({},DEFAULT_CFG.scoring,(d||{}).scoring||{});S.cfg.kpi=Object.assign({},DEFAULT_CFG.kpi,(d||{}).kpi||{});S.cfg.auto=Object.assign({},DEFAULT_CFG.auto,(d||{}).auto||{});mark('cfg');autoApproveSoon();changed()},e=>{mark('cfg');changed()}));
   U(listen(DB.collection('tpl'),(m)=>{S.tpl=m;changed()}));
-  U(listen(DB.collection('tasks').where('month','==',M).where('store','==',sc),(m,f)=>{S.tasks=m;mark('tasks');changed();if(mgr)recurSoon();planSoon()}));
+  U(listen(DB.collection('tasks').where('month','==',M).where('store','==',sc),(m,f)=>{S.tasks=m;mark('tasks');changed();if(mgr)recurSoon();planSoon();autoApproveSoon()}));
   U(listen(DB.collection('verifs').where('month','==',M).where('store','==',sc),(m,f)=>{
     const prev=S.verifs;S.verifs=m;mark('verifs');
     if(!f&&NOTIFY)for(const k in m){const v=m[k],p=prev[k];if((v.assignee===S.me.id||supFor({store:v.store}))&&v.decision!=='reviewing'&&(!p||p.ts!==v.ts||p.decision!==v.decision)){NOTIFY('mine',v)}}
@@ -550,6 +551,7 @@ async function decide(t,decision,o){
   const v={taskId:t.id,assignee:t.assignee,month:t.month,store:t.store,decision,pct:decision==='partial'?o.pct:100,exc:!!o.exc,pts:a.pts,full:t.pts,late:!!a.late,why:a.why,
     attempt:sub?sub.attempt:0,firstTime:!!sub&&sub.attempt===1,safety:!!t.safety,note:(o.note||'').trim(),by:S.me.id,ts:now.t,tsSrc:now.src,
     rejCount:((prev&&prev.rejCount)||0)+(decision==='rejected'?1:0)};
+  if(o.auto)v.auto=true;
   await DB.doc('verifs/'+t.id).set(v);
   await audit(decision,t,(a.pts?'+'+a.pts+' pts. ':'')+(a.why||'')+(v.note?' Note: '+v.note:''));
   return v;
@@ -999,13 +1001,13 @@ function viewPlan(){
   let h='';
   if(myRole()==='admin'&&S.cfg.stores.length>1)h+='<label class="f">Store<select data-m="ui.store" aria-label="Store">'+S.cfg.stores.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===sc?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select></label>';
   h+='<div class="seg" role="group" aria-label="Section"><button data-a="pl-sec" data-v="plan" aria-pressed="'+(pl.sec==='plan')+'">Task plan</button><button data-a="pl-sec" data-v="rep" aria-pressed="'+(pl.sec==='rep')+'">Repeating</button><button data-a="pl-sec" data-v="sched" aria-pressed="'+(pl.sec==='sched')+'">Schedule</button></div>';
-  return h+(pl.sec==='sched'?planSched(sc,pl):pl.sec==='rep'?planRepeats(sc):planTasks(sc));
+  return h+(pl.sec==='sched'?planSched(sc,pl):pl.sec==='rep'?planRepeats(sc):autoPilotCard(sc)+planTasks(sc));
 }
 function planSched(sc,pl){
-  ensureSched(sc,pl.ws);
+  ensureSched(sc,pl.ws);ensureSched(sc,addDaysStr(pl.ws,-7));
   const w=S.sched[sc+'|'+pl.ws],day=pl.day&&weekStartOf(pl.day)===pl.ws?pl.day:pl.ws,idx=wIdx(parseYmd(day));
   let h='<div class="row sb"><button class="btn icon" data-a="pl-week" data-d="-1" aria-label="Previous week">‹</button><div class="grow" style="text-align:center"><b>Week of '+esc(fmtDay(pl.ws))+'</b></div><button class="btn icon" data-a="pl-week" data-d="1" aria-label="Next week">›</button></div>';
-  h+='<div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn primary" data-a="sched-scan" data-cam="1">Scan photo</button><button class="btn" data-a="sched-scan" data-cam="0">Choose photo</button><button class="btn" data-a="sched-edit">Edit</button></div>';
+  h+='<div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn primary" data-a="sched-scan" data-cam="1">Scan photo</button><button class="btn" data-a="sched-scan" data-cam="0">Choose photo</button><button class="btn" data-a="sched-edit">Edit</button><button class="btn" data-a="sched-copy">Copy last week</button></div>';
   if(!w)return h+'<div class="card"><h4>No schedule for this week yet</h4><p class="muted small">Tap Scan photo to read your printed schedule, or Edit to type it in.</p></div>';
   const on=k=>(w.p||[]).filter(p=>(p.s||{})[k]&&p.s[k].length);
   h+='<div class="seg" role="group" aria-label="Day">'+[0,1,2,3,4,5,6].map(k=>{const d=addDaysStr(pl.ws,k);return '<button data-a="pl-day" data-v="'+d+'" aria-pressed="'+(d===day)+'">'+WDN[k]+' '+on(k).length+'</button>'}).join('')+'</div>';
@@ -1637,6 +1639,7 @@ function viewBoard(){
   let h='';
   if(myRole()==='admin'&&S.cfg.stores.length>1)h+='<label class="f">Store<select data-m="ui.store" aria-label="Store">'+S.cfg.stores.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===sc?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select></label>';
   if(!employees(sc).length)h+='<div class="banner warn"><b>No employees yet.</b> '+(myRole()==='admin'?'Open the Admin tab to add people.':'Ask your administrator to add employees.')+'</div>';
+  h+=autoPilotCard(sc);
   h+=dayScoreCard(sc,date,true);
   h+='<section class="grid"><h4>Needs your review · '+review.length+'</h4>'+(review.length?'<div class="grid cols">'+review.map(t=>ticket(t,true)).join('')+'</div>':'<div class="card"><p class="muted">Nothing is waiting. Submissions appear here the moment an employee sends them.</p></div>')+'</section>';
   h+='<h4>Day view</h4>'+dayNav()+shiftSeg();
@@ -1972,6 +1975,63 @@ async function automateAll(){
   }catch(e){toast('Could not set it up: '+(e&&e.message||'try again'))}
   render(true);
 }
+
+/* ---------- auto-pilot: optional auto-approval, schedule copy, status card ---------- */
+let aaT=0,aaBusy=false;
+function autoApproveSoon(){clearTimeout(aaT);aaT=setTimeout(()=>{runAutoApprove().catch(()=>{})},1500)}
+async function runAutoApprove(){
+  const A=S.cfg&&S.cfg.auto;
+  if(!A||!A.on||aaBusy||!DB||!S.ready||!isMgr()||!S.loaded.tasks)return 0;
+  aaBusy=true;let n=0;
+  try{
+    const now=NOW(),mins=Number(A.afterMin)||0,sc=scopeStore();
+    const list=Object.keys(S.tasks).map(k=>S.tasks[k]).filter(t=>t.store===sc&&statusOf(t)==='submitted'&&(t.assignee!==S.me.id||myRole()==='admin'));
+    for(const t of list){
+      const sub=subOf(t);if(!sub||isLate(sub,t))continue;
+      if(A.skipCritical&&t.pri==='Critical')continue;
+      if(A.skipSafety&&t.safety)continue;
+      if(now-(sub.submittedAt||0)<mins*60000)continue;
+      if((Number(A.spotPct)||0)>0&&hashStr(t.id)%100<Number(A.spotPct))continue;
+      try{await decide(t,'approved',{auto:true,note:'Auto-approved'});n++}catch(e){}
+    }
+  }catch(e){}
+  aaBusy=false;
+  if(n)changed();
+  return n;
+}
+function schedLoaded(sc,ws){return (sc+'|'+ws) in S.sched}
+function schedHas(sc,ws){return !!S.sched[sc+'|'+ws]}
+async function copyWeek(sc,ws){
+  const prev=addDaysStr(ws,-7),pw=S.sched[sc+'|'+prev];
+  if(!pw||!(pw.p||[]).length){toast('The week before has no schedule to copy');return}
+  if(S.sched[sc+'|'+ws]&&typeof confirm==='function'&&!confirm('This week already has a schedule. Replace it with a copy of the week before?'))return;
+  try{
+    await DB.doc('sched/'+sc+'/weeks/'+ws).set({store:sc,ws,by:S.me.id,ts:Date.now(),p:clone(pw.p),copied:true});
+    S.sched[sc+'|'+ws]={store:sc,ws,p:clone(pw.p)};toast('Copied last week\'s schedule. Check it, then edit any changes.');planSoon();
+  }catch(e){toast('Could not copy: '+(e&&e.message||'try again'))}
+  render(true);
+}
+function autoPilotCard(sc){
+  const today=ymd(new Date(NOW())),ws=weekStartOf(today),nws=addDaysStr(ws,7),dow=new Date(NOW()).getDay();
+  [ws,nws,addDaysStr(ws,-7)].forEach(w=>ensureSched(sc,w));
+  const issues=[],oks=[];
+  const btns=(w,label)=>'<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px"><button class="btn small primary" data-a="ap-go" data-ws="'+w+'">Scan photo</button>'+(schedHas(sc,addDaysStr(w,-7))?'<button class="btn small" data-a="ap-copy" data-ws="'+w+'">Copy last week</button>':'')+'</div>';
+  if(schedLoaded(sc,ws)){
+    if(schedHas(sc,ws))oks.push('This week\'s schedule is loaded');
+    else issues.push('<b>This week\'s schedule is missing.</b> Tasks go to everyone until it is loaded.'+btns(ws));
+  }
+  if(schedLoaded(sc,nws)&&!schedHas(sc,nws)&&(dow===0||dow>=4))issues.push('<b>Next week\'s schedule is not loaded yet.</b> Scan it once and tasks go to the right people automatically.'+btns(nws));
+  else if(schedHas(sc,nws))oks.push('Next week is loaded');
+  const act=Object.keys(S.plans).map(k=>S.plans[k]).filter(p=>p.store===sc&&p.active!==false).length;
+  if(S.loaded.plans){
+    if(!act)issues.push('<b>Nothing repeats automatically yet.</b> Set it once and it runs every day.<div class="row" style="margin-top:6px"><button class="btn small primary" data-a="plan-all">Automate all daily checklists</button></div>');
+    else oks.push(act+' task'+(act===1?'':'s')+' repeat by shift');
+  }
+  const A=S.cfg.auto||{};
+  oks.push(A.on?'Auto-approval is on':'Auto-approval is off');
+  if(issues.length)return '<div class="banner warn"><b>Auto-pilot needs you</b>'+issues.map(i=>'<div style="margin-top:8px">'+i+'</div>').join('')+'</div>';
+  return '<div class="banner ok small"><b>Auto-pilot is running.</b> '+oks.map(esc).join(' · ')+'</div>';
+}
 function viewReports(){
   const sc=scopeStore(),rep=reportData(S.month,sc);
   let h=monthNav();
@@ -2035,6 +2095,13 @@ function adminSettings(){
     '<label class="f">API key<input type="password" data-m="ui.aiKey" autocomplete="off" placeholder="'+(S.ai&&S.ai.key?'Saved (ends '+esc(S.ai.key.slice(-4))+'). Type a new one to replace.':'AIza...')+'"></label>'+
     '<label class="f">Model<select data-m="ui.aiModel">'+aiModelOpts(S.ui.aiModel!=null?S.ui.aiModel:(S.ai&&S.ai.model))+'</select></label>'+
     '<div class="row" style="gap:8px"><button class="btn primary" data-a="ai-save">Save</button>'+(S.ai&&S.ai.key?'<button class="btn danger" data-a="ai-clear">Remove key</button>':'')+'</div></div>';
+  const A=c.auto||DEFAULT_CFG.auto;
+  h+='<div class="card"><h4>Auto-approval (optional)</h4><p class="muted small">When on, tasks handed in on time are approved automatically while a manager has the app open, so managers only review the exceptions. Late tasks are never auto-approved. Rejected work and every approval are still logged.</p>'+
+    '<label class="row"><input type="checkbox" data-m="ui.cfgEdit.auto.on" '+(A.on?'checked':'')+'> Turn on auto-approval</label>'+
+    '<div class="grid cols"><label class="f">Wait before approving (minutes)<input type="number" min="0" step="5" inputmode="numeric" data-m="ui.cfgEdit.auto.afterMin" value="'+esc(A.afterMin)+'"></label><label class="f">Keep for manual spot check (%)<input type="number" min="0" max="100" inputmode="numeric" data-m="ui.cfgEdit.auto.spotPct" value="'+esc(A.spotPct)+'"></label></div>'+
+    '<label class="row"><input type="checkbox" data-m="ui.cfgEdit.auto.skipCritical" '+(A.skipCritical?'checked':'')+'> Never auto-approve Critical tasks</label>'+
+    '<label class="row"><input type="checkbox" data-m="ui.cfgEdit.auto.skipSafety" '+(A.skipSafety?'checked':'')+'> Never auto-approve food safety tasks</label>'+
+    '<p class="muted small">Tap Save settings at the bottom after changing these.</p></div>';
   h+='<div class="card"><h4>Scoring rules</h4><div class="grid cols"><label class="f">Partial credit default (%)<input type="number" min="0" max="100" data-m="ui.cfgEdit.scoring.partialPct" value="'+esc(c.scoring.partialPct)+'"></label><label class="f">Points for late work (%)<input type="number" min="0" max="100" data-m="ui.cfgEdit.scoring.latePct" value="'+esc(c.scoring.latePct)+'"></label><label class="f">Grace period (minutes)<input type="number" min="0" data-m="ui.cfgEdit.scoring.graceMin" value="'+esc(c.scoring.graceMin)+'"></label></div><p class="muted small">Verified on time: full points. Late: the percentage above, unless a manager approves an exception. Rejected: none until verified. Excused: left out of eligible points.</p></div>';
   const sum=Number(c.kpi.completion)+Number(c.kpi.quality)+Number(c.kpi.safety)+Number(c.kpi.accountability);
   h+='<div class="card"><h4>Manager KPI weights</h4><div class="grid cols">'+[['completion','Employee task completion'],['quality','Operational quality'],['safety','Food safety and compliance'],['accountability','Team accountability']].map(x=>'<label class="f">'+x[1]+' (%)<input type="number" min="0" max="100" data-m="ui.cfgEdit.kpi.'+x[0]+'" value="'+esc(c.kpi[x[0]])+'"></label>').join('')+'</div><p class="muted small">Total '+sum+'%'+(sum!==100?'. Weights are scaled to 100% when scoring.':'.')+'</p></div>';
@@ -2048,7 +2115,8 @@ async function saveCfg(){
   delete c.deptsText;delete c.posText;
   ['partialPct','latePct','graceMin'].forEach(k=>c.scoring[k]=Number(c.scoring[k])||0);
   ['completion','quality','safety','accountability'].forEach(k=>c.kpi[k]=Number(c.kpi[k])||0);
-  try{await DB.doc('cfg/main').set({stores:c.stores,positions:c.positions,scoring:c.scoring,kpi:c.kpi,strictCamera:!(c.allowBackup!=null?c.allowBackup:c.strictCamera===false)});S.ui.cfgEdit=null;toast('Settings saved')}catch(e){toast('Only the administrator can save settings')}
+  c.auto=Object.assign({},DEFAULT_CFG.auto,c.auto||{});c.auto.on=!!c.auto.on;c.auto.skipCritical=!!c.auto.skipCritical;c.auto.skipSafety=!!c.auto.skipSafety;c.auto.afterMin=Math.max(0,Number(c.auto.afterMin)||0);c.auto.spotPct=Math.min(100,Math.max(0,Number(c.auto.spotPct)||0));
+  try{await DB.doc('cfg/main').set({stores:c.stores,positions:c.positions,scoring:c.scoring,kpi:c.kpi,auto:c.auto,strictCamera:!(c.allowBackup!=null?c.allowBackup:c.strictCamera===false)});S.ui.cfgEdit=null;toast('Settings saved')}catch(e){toast('Only the administrator can save settings')}
   render(true);
 }
 function adminDemo(){
@@ -2363,6 +2431,9 @@ Object.assign(ACT,{
   'pl-day':d=>{S.ui.pl.day=d.v},
   'sched-scan':d=>{openSched(S.ui.pl.ws);pickSchedPhoto(d.cam==='1')},
   'sched-edit':()=>{openSched(S.ui.pl.ws)},
+  'sched-copy':()=>{copyWeek(scopeStore(),S.ui.pl.ws)},
+  'ap-go':d=>{S.tab='plan';S.ui.pl=Object.assign(S.ui.pl||{},{sec:'sched',ws:d.ws})},
+  'ap-copy':d=>{copyWeek(scopeStore(),d.ws)},
   'sd-scan':d=>{pickSchedPhoto(d.cam==='1')},
   'sd-rm':d=>{S.ui.sd.people.splice(Number(d.i),1);S.ui.sd.dirty=true},
   'sd-add':()=>{S.ui.sd.people.push({name:'',u:'',s:{}});S.ui.sd.dirty=true},
@@ -2534,6 +2605,7 @@ function boot(){
       if(u)signedIn(u);else signedOut();
     });
     setInterval(()=>{if(!S.sheet||S.sheet.type!=='task')render()},30000);
+    setInterval(autoApproveSoon,300000);
     setInterval(()=>{planSoon()},60000);
   }catch(e){Store.configured=false;Store.mode='live';S.me={id:null};render(true)}
 }
