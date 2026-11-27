@@ -470,7 +470,7 @@ function listen(q,cb,onErr){
 }
 function stopAll(){UNSUBS.forEach(u=>{try{u()}catch(e){}});UNSUBS=[];S.subUnsub={};S.loaded={}}
 function startData(){
-  stopAll();S.sched={};S.schedOn={};S.plans={};S.ai=null;
+  stopAll();S.sched={};S.schedOn={};S.plans={};S.ai=null;S.myAi=null;
   const M=S.month,role=myRole(),mgr=role==='admin'||role==='manager';
   const U=u=>UNSUBS.push(u);
   const mark=k=>{S.loaded[k]=true;if(S.loaded.users&&S.loaded.cfg&&!S.ready){S.ready=true}};
@@ -492,6 +492,7 @@ function ensureMgr(){
   if(S.mgrOn||!isMgr()||!DB)return;
   S.mgrOn=true;
   UNSUBS.push(DB.doc('private/ai').onSnapshot(sn=>{S.ai=sn.exists?sn.data():null;changed()},()=>{S.ai=null}));
+  UNSUBS.push(DB.doc('mykeys/'+S.me.id).onSnapshot(sn=>{S.myAi=sn.exists?sn.data():null;changed()},()=>{S.myAi=null}));
   UNSUBS.push(listen(DB.collection('audit/'+scopeStore()+'/log').orderBy('ts','desc').limit(150),m=>{S.audit=Object.keys(m).map(k=>Object.assign({id:k},m[k])).sort((a,b)=>b.ts-a.ts);changed()}));
   UNSUBS.push(listen(DB.collection('recur').where('store','==',scopeStore()),m=>{S.recur=m;S.loaded.recur=true;recurSoon();changed()}));
 }
@@ -761,7 +762,13 @@ function parseScheduleWords(words,today){
   return {ws,people,warnings};
 }
 /* --- Smart scan: an AI model reads the photo (any store, any layout) --- */
-const AI_MODEL_DEFAULT='gemini-2.5-flash';
+const AI_MODEL_DEFAULT='gemini-3.5-flash';
+const AI_MODELS=[['gemini-3.5-flash','Gemini 3.5 Flash (recommended)'],['gemini-3.5-flash-lite','Gemini 3.5 Flash Lite (fastest)'],['gemini-3.6-flash','Gemini 3.6 Flash'],['gemini-3.7-flash','Gemini 3.7 Flash'],['gemini-3.8-flash','Gemini 3.8 Flash'],['gemini-3-flash-preview','Gemini 3 Flash Preview'],['gemini-3.1-flash-lite','Gemini 3.1 Flash Lite'],['gemini-3.1-pro-preview','Gemini 3.1 Pro Preview (most accurate, slower)'],['gemini-2.5-flash','Gemini 2.5 Flash'],['gemini-2.5-flash-lite','Gemini 2.5 Flash Lite'],['gemini-2.5-pro','Gemini 2.5 Pro'],['gemini-flash-latest','Gemini Flash (latest)'],['gemini-flash-lite-latest','Gemini Flash Lite (latest)'],['gemini-pro-latest','Gemini Pro (latest)']];
+function aiModelOpts(cur){
+  cur=String(cur||'');if(!cur||/^claude/i.test(cur))cur=AI_MODEL_DEFAULT;
+  const l=AI_MODELS.slice();if(!l.some(m=>m[0]===cur))l.push([cur,cur]);
+  return l.map(m=>'<option value="'+esc(m[0])+'"'+(m[0]===cur?' selected':'')+'>'+esc(m[1])+'</option>').join('');
+}
 function normTimeStr(x){
   x=String(x==null?'':x).trim();if(!x||x==='?')return '';
   let m=x.match(/^(\d{1,2})(?::?(\d{2}))?\s*([apAP])\.?\s*[mM]?\.?$/);
@@ -836,15 +843,26 @@ async function prepAiImages(file){
   }
   return out;
 }
+const aiKeys=()=>{const l=[];if(S.myAi&&S.myAi.key)l.push(S.myAi);if(S.ai&&S.ai.key&&!l.some(x=>x.key===S.ai.key))l.push(S.ai);return l};
 async function aiScanSchedule(file){
-  const ai=S.ai;if(!ai||!ai.key)throw new Error('Smart scan is not set up');
+  const l=aiKeys();if(!l.length)throw new Error('Smart scan is not set up');
+  let err;
+  for(let i=0;i<l.length;i++){
+    try{return await aiScanWith(file,l[i])}catch(e){err=e}
+  }
+  throw err;
+}
+async function aiScanWith(file,ai){
   const imgs=await prepAiImages(file);
   const parts=imgs.map(b=>({inline_data:{mime_type:'image/jpeg',data:b}}));
   parts.push({text:aiPrompt(imgs.length)});
   let model=String(ai.model||'').trim();if(!model||/^claude/i.test(model))model=AI_MODEL_DEFAULT;
-  const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent?key='+encodeURIComponent(ai.key),{method:'POST',
+  const call=async cfg=>fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent?key='+encodeURIComponent(ai.key),{method:'POST',
     headers:{'content-type':'application/json'},
-    body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:Object.assign({temperature:0,maxOutputTokens:30000,responseMimeType:'application/json'},/flash/i.test(model)?{thinkingConfig:{thinkingBudget:0}}:{})})});
+    body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:cfg})});
+  const baseCfg={temperature:0,maxOutputTokens:30000,responseMimeType:'application/json'};
+  let res=await call(/flash/i.test(model)?Object.assign({thinkingConfig:{thinkingBudget:0}},baseCfg):baseCfg);
+  if(res.status===400&&/flash/i.test(model))res=await call(baseCfg);
   if(!res.ok){let m='';try{const e=await res.json();m=(e.error&&e.error.message)||''}catch(e){}throw new Error('error '+res.status+(m?': '+m.slice(0,160):''))}
   const data=await res.json();
   const cand=(data.candidates||[])[0]||{};
@@ -876,7 +894,7 @@ async function scanScheduleFile(file){
   d.busy=true;d.raw='';render(true);
   let out=null,engine='';
   try{
-    if(S.ai&&S.ai.key){
+    if(aiKeys().length){
       d.msg='Smart scan is reading the schedule. This takes about 15 to 40 seconds…';render(true);
       try{out=await aiScanSchedule(file);if(out.err)throw new Error(out.err);engine='smart'}
       catch(e){out=null;d.msg='Smart scan did not work ('+((e&&e.message)||'unknown')+'). Using the basic reader instead…';render(true)}
@@ -952,9 +970,14 @@ function sheetSched(){
   const staff=assignable(d.store),ws=d.ws&&/^\d{4}-\d{2}-\d{2}$/.test(d.ws)?weekStartOf(d.ws):null;
   const opts=sel=>'<option value="">Add as a new team member</option>'+staff.map(u=>'<option value="'+esc(u.id)+'"'+(sel===u.id?' selected':'')+'>'+esc(nameOf(u.id))+'</option>').join('');
   const dl=i=>ws?WDN[i]+' '+addDaysStr(ws,i).slice(5).replace('-','/'):WDN[i];
-  let h='<div class="card"><h4>Schedule photo</h4><p class="muted small">Take a photo of the printed schedule, flat and in good light, with the whole table in view. Use one photo per page; each page is added to the same week.</p><p class="small" style="margin:0 0 8px"><b>'+(S.ai&&S.ai.key?'Smart scan is on.':'Basic reader.')+'</b> '+(S.ai&&S.ai.key?'':'For much better accuracy, ask the owner to turn on Smart scan (Admin tab).')+'</p>'+
+  let h='<div class="card"><h4>Schedule photo</h4><p class="muted small">Take a photo of the printed schedule, flat and in good light, with the whole table in view. Use one photo per page; each page is added to the same week.</p><p class="small" style="margin:0 0 8px"><b>'+(aiKeys().length?'Smart scan is on.':'Basic reader.')+'</b> '+(S.myAi&&S.myAi.key?'Using your own key.':S.ai&&S.ai.key?'Using the key set by the administrator.':'For much better accuracy, ask the administrator to turn on Smart scan (Admin tab), or add your own free key below.')+'</p>'+
     '<div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn primary" data-a="sd-scan" data-cam="1"'+(d.busy?' disabled':'')+'>Take photo</button><button class="btn" data-a="sd-scan" data-cam="0"'+(d.busy?' disabled':'')+'>Choose photo</button></div>'+
     (d.msg?'<div class="banner small" style="margin-top:10px">'+esc(d.msg)+'</div>':'')+'</div>';
+  h+='<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><span class="small"><b>My own Smart scan key</b> (optional)</span><button class="btn small" data-a="my-toggle">'+(S.ui.myKeyOpen?'Hide':(S.myAi&&S.myAi.key?'Change':'Add'))+'</button></div>'+
+    (S.ui.myKeyOpen?'<p class="muted small">If you add your own free Google Gemini key, it is used instead of the administrator\'s key. If it fails, the administrator\'s key is tried next. Only you can see it. Create one at aistudio.google.com/apikey.</p>'+
+    '<label class="f">My API key<input type="password" data-m="ui.myKey" autocomplete="off" placeholder="'+(S.myAi&&S.myAi.key?'Saved (ends '+esc(S.myAi.key.slice(-4))+'). Type a new one to replace.':'Paste your key')+'"></label>'+
+    '<label class="f">Model<select data-m="ui.myModel">'+aiModelOpts(S.ui.myModel!=null?S.ui.myModel:(S.myAi&&S.myAi.model))+'</select></label>'+
+    '<div class="row" style="gap:8px"><button class="btn primary" data-a="my-save">Save my key</button>'+(S.myAi&&S.myAi.key?'<button class="btn danger" data-a="my-clear">Remove my key</button>':'')+'</div>':'')+'</div>';
   h+='<div class="card"><label class="f">Week starting (Monday)<input type="date" data-m="ui.sd.ws" value="'+esc(d.ws||'')+'"></label></div>';
   h+='<div class="card"><h4>Paste or type the schedule</h4><p class="muted small">One line per person: <span class="mono">Name | Mon 8:00a-4:00p Shift Manager; Tue 3:30p-11:30p Kitchen</span></p><textarea rows="6" data-m="ui.sd.paste" aria-label="Schedule text" placeholder="Hasan, Md Ferdous | Tue 7:30p-10:30p Kitchen; Fri 4:30p-8:30p Kitchen">'+esc(d.paste||'')+'</textarea><div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><button class="btn primary" data-a="sd-paste" data-mode="replace">Use this text</button><button class="btn" data-a="sd-paste" data-mode="add">Add to the list</button></div></div>'+
     (d.raw?'<details class="card"><summary>What the reader saw (to help fix a bad scan)</summary><textarea readonly rows="8" aria-label="Reader output">'+esc(d.raw)+'</textarea></details>':'');
@@ -1822,7 +1845,7 @@ function adminSettings(){
   h+='<div class="card"><h4>Positions</h4><label class="f">Comma separated<input data-m="ui.cfgEdit.posText" value="'+esc(c.posText!=null?c.posText:c.positions.join(', '))+'"></label></div>';
   h+='<div class="card"><h4>Smart schedule scan (AI)</h4><p class="muted small">Reads any printed schedule from a photo, for every store. It uses a free Google Gemini key: go to aistudio.google.com, sign in with a Google account, tap Get API key and create one. No payment is needed. Managers\' phones can use the key, so use a key made only for this app. Free keys may send the photo to Google, which has names and shift times only.</p>'+
     '<label class="f">API key<input type="password" data-m="ui.aiKey" autocomplete="off" placeholder="'+(S.ai&&S.ai.key?'Saved (ends '+esc(S.ai.key.slice(-4))+'). Type a new one to replace.':'AIza...')+'"></label>'+
-    '<label class="f">Model<input data-m="ui.aiModel" autocomplete="off" value="'+esc(S.ui.aiModel!=null?S.ui.aiModel:((S.ai&&S.ai.model)||AI_MODEL_DEFAULT))+'"></label>'+
+    '<label class="f">Model<select data-m="ui.aiModel">'+aiModelOpts(S.ui.aiModel!=null?S.ui.aiModel:(S.ai&&S.ai.model))+'</select></label>'+
     '<div class="row" style="gap:8px"><button class="btn primary" data-a="ai-save">Save</button>'+(S.ai&&S.ai.key?'<button class="btn danger" data-a="ai-clear">Remove key</button>':'')+'</div></div>';
   h+='<div class="card"><h4>Scoring rules</h4><div class="grid cols"><label class="f">Partial credit default (%)<input type="number" min="0" max="100" data-m="ui.cfgEdit.scoring.partialPct" value="'+esc(c.scoring.partialPct)+'"></label><label class="f">Points for late work (%)<input type="number" min="0" max="100" data-m="ui.cfgEdit.scoring.latePct" value="'+esc(c.scoring.latePct)+'"></label><label class="f">Grace period (minutes)<input type="number" min="0" data-m="ui.cfgEdit.scoring.graceMin" value="'+esc(c.scoring.graceMin)+'"></label></div><p class="muted small">Verified on time: full points. Late: the percentage above, unless a manager approves an exception. Rejected: none until verified. Excused: left out of eligible points.</p></div>';
   const sum=Number(c.kpi.completion)+Number(c.kpi.quality)+Number(c.kpi.safety)+Number(c.kpi.accountability);
@@ -2163,6 +2186,13 @@ Object.assign(ACT,{
     if(!key){toast('Paste your API key first');return}
     DB.doc('private/ai').set({key,model:m,by:S.me.id,ts:Date.now()}).then(()=>{S.ai={key,model:m};S.ui.aiKey='';S.ui.aiModel=null;toast('Smart scan saved');render(true)}).catch(()=>toast('Could not save. Publish the new firestore.rules first.'));
   },
+  'my-toggle':()=>{S.ui.myKeyOpen=!S.ui.myKeyOpen;render(true)},
+  'my-save':()=>{
+    const k=(S.ui.myKey||'').trim(),m=(S.ui.myModel!=null?S.ui.myModel:((S.myAi&&S.myAi.model)||'')).trim()||AI_MODEL_DEFAULT,key=k||(S.myAi&&S.myAi.key)||'';
+    if(!key){toast('Paste your API key first');return}
+    DB.doc('mykeys/'+S.me.id).set({key,model:m,ts:Date.now()}).then(()=>{S.myAi={key,model:m};S.ui.myKey='';S.ui.myModel=null;toast('Your key is saved');render(true)}).catch(()=>toast('Could not save. Publish the new firestore.rules first.'));
+  },
+  'my-clear':()=>{DB.doc('mykeys/'+S.me.id).delete().then(()=>{S.myAi=null;toast('Your key was removed');render(true)}).catch(()=>toast('Could not remove'))},
   'ai-clear':()=>{DB.doc('private/ai').delete().then(()=>{S.ai=null;toast('Key removed');render(true)}).catch(()=>toast('Could not remove'))},
   'sd-paste':d=>{
     const sd=S.ui.sd,r=parseScheduleText(sd.paste);
