@@ -320,7 +320,7 @@ const Store={mode:'boot',dl:null,user:null};
 let DB=null;
 const S={
   ready:false,slow:false,me:{id:null,isOwner:false,canEdit:false},
-  sched:{},schedOn:{},plans:{},users:{},join:{},cfg:clone(DEFAULT_CFG),cfgRaw:false,tpl:{},tasks:{},verifs:{},subs:{},audit:[],recur:{},profiles:{},
+  ai:null,sched:{},schedOn:{},plans:{},users:{},join:{},cfg:clone(DEFAULT_CFG),cfgRaw:false,tpl:{},tasks:{},verifs:{},subs:{},audit:[],recur:{},profiles:{},
   month:monthOf(ymd(new Date())),tab:'',sheet:null,toast:'',
   ui:{date:ymd(new Date()),shift:'all',stFilter:'all',empFilter:'all',libCat:'am',sel:{},asg:null,dec:null,edit:null,pend:{},note:'',adm:'people'},
   loaded:{},nowOverride:0,seen:{}
@@ -470,7 +470,7 @@ function listen(q,cb,onErr){
 }
 function stopAll(){UNSUBS.forEach(u=>{try{u()}catch(e){}});UNSUBS=[];S.subUnsub={};S.loaded={}}
 function startData(){
-  stopAll();S.sched={};S.schedOn={};S.plans={};
+  stopAll();S.sched={};S.schedOn={};S.plans={};S.ai=null;
   const M=S.month,role=myRole(),mgr=role==='admin'||role==='manager';
   const U=u=>UNSUBS.push(u);
   const mark=k=>{S.loaded[k]=true;if(S.loaded.users&&S.loaded.cfg&&!S.ready){S.ready=true}};
@@ -491,6 +491,7 @@ function startData(){
 function ensureMgr(){
   if(S.mgrOn||!isMgr()||!DB)return;
   S.mgrOn=true;
+  UNSUBS.push(DB.doc('private/ai').onSnapshot(sn=>{S.ai=sn.exists?sn.data():null;changed()},()=>{S.ai=null}));
   UNSUBS.push(listen(DB.collection('audit/'+scopeStore()+'/log').orderBy('ts','desc').limit(150),m=>{S.audit=Object.keys(m).map(k=>Object.assign({id:k},m[k])).sort((a,b)=>b.ts-a.ts);changed()}));
   UNSUBS.push(listen(DB.collection('recur').where('store','==',scopeStore()),m=>{S.recur=m;S.loaded.recur=true;recurSoon();changed()}));
 }
@@ -621,11 +622,38 @@ function presentFor(store,date,cat){
 
 /* --- reading a photo of the printed schedule --- */
 function parseTimeTok(s){
-  const t=String(s).replace(/[Oo]/g,'0').replace(/[lI|]/g,'1').replace(/\s+/g,'');
-  const m=t.match(/^(\d{1,2})[:.;,](\d{2})([apAP])[mM]?[.,]?$/);
-  if(!m)return null;
-  let h=+m[1];const mi=+m[2];if(h<1||h>12||mi>59)return null;
-  h=(h%12)+(m[3].toLowerCase()==='p'?12:0);return pad(h)+':'+pad(mi);
+  const core=t=>{
+    t=t.replace(/[Oo]/g,'0').replace(/[lI|!]/g,'1').replace(/\s+/g,'').replace(/^[^0-9]+/,'').replace(/[^0-9apAPmM]+$/,'');
+    const m=t.match(/^(\d{1,2})[:.;,']?(\d{2})([apAP])[mM]?$/);
+    if(!m)return null;
+    let h=+m[1];const mi=+m[2];if(h<1||h>12||mi>59)return null;
+    h=(h%12)+(m[3].toLowerCase()==='p'?12:0);return pad(h)+':'+pad(mi);
+  };
+  s=String(s);
+  return core(s)||(/^[lI|!]/.test(s)?core(s.slice(1)):null);
+}
+function cleanPersonName(t){
+  t=String(t||'').replace(/[^A-Za-z ,.'\-]/g,'').replace(/\s+/g,' ').trim();
+  const i=t.indexOf(',');
+  return (i>=0?(t.slice(i+1).trim()+' '+t.slice(0,i).trim()):t).replace(/\s+/g,' ').trim();
+}
+// Typed or pasted schedule: one line per person, like  Name | Mon 8:00a-4:00p Shift Manager; Tue 3:30p-11:30p Kitchen
+function parseScheduleText(text){
+  const DAY={mon:0,tue:1,wed:2,thu:3,fri:4,sat:5,sun:6},people=[],errs=[];
+  String(text||'').split(/\n+/).forEach((line,ln)=>{
+    line=line.trim();if(!line)return;
+    const bar=line.indexOf('|'),nm=(bar>=0?line.slice(0,bar):line).trim(),rest=bar>=0?line.slice(bar+1):'',s={};
+    if(!nm)return;
+    rest.split(';').forEach(part=>{
+      part=part.trim();if(!part)return;
+      const m=part.match(/^(mon|tue|wed|thu|fri|sat|sun)\w*\s+(\d{1,2}[:.]\d{2}\s*[ap]m?)\s*(?:-|\u2013|to)\s*(\d{1,2}[:.]\d{2}\s*[ap]m?)\s*(.*)$/i);
+      const a=m&&parseTimeTok(m[2]),b=m&&parseTimeTok(m[3]);
+      if(!m||!a||!b){errs.push('line '+(ln+1)+': "'+part.slice(0,30)+'"');return}
+      const k=DAY[m[1].toLowerCase()];(s[k]=s[k]||[]).push({a,b,r:m[4].trim()});
+    });
+    people.push({name:cleanPersonName(nm),s});
+  });
+  return {people,errs};
 }
 function splitTimeWords(w){
   const t=w.t.replace(/[Oo]/g,'0').replace(/[lI|]/g,'1'),re=/\d{1,2}[:.;]\d{2}\s*[apAP]/g,out=[];let m;
@@ -634,6 +662,7 @@ function splitTimeWords(w){
   const L=t.length,W=w.x1-w.x0;
   return out.map(o=>({t:o.s,x0:w.x0+W*o.i/L,x1:w.x0+W*(o.i+o.s.length)/L,y0:w.y0,y1:w.y1}));
 }
+const H0=W=>{const a=W.map(w=>w.h).sort((x,y)=>x-y);return Math.max(6,a[Math.floor(a.length/2)]||12)};
 function parseScheduleWords(words,today){
   today=today||new Date();
   const W=[];
@@ -641,6 +670,13 @@ function parseScheduleWords(words,today){
     const t=String(w.t||'').trim();if(!t||!(w.x1>w.x0))return;
     splitTimeWords({t,x0:w.x0,y0:w.y0,x1:w.x1,y1:w.y1}).forEach(o=>{o.xc=(o.x0+o.x1)/2;o.yc=(o.y0+o.y1)/2;o.h=o.y1-o.y0;o.tm=parseTimeTok(o.t);W.push(o)});
   });
+  W.sort((x,y)=>x.yc-y.yc||x.x0-y.x0);
+  for(let i=0;i<W.length-1;i++){
+    const x=W[i],y=W[i+1];
+    if(/^\d{1,2}[:.;]\d{2}$/.test(x.t)&&/^[apAP][mM]?[.,]?$/.test(y.t)&&Math.abs(y.yc-x.yc)<H0(W)*0.6&&y.x0-x.x1<H0(W)*1.6&&y.x0>=x.x0){
+      x.t=x.t+y.t;x.x1=Math.max(x.x1,y.x1);x.xc=(x.x0+x.x1)/2;x.tm=parseTimeTok(x.t);W.splice(i+1,1);
+    }
+  }
   if(W.length<10)return {err:'I could not find any text in that photo. Try again with good light and the whole page in view.'};
   const med=a=>{const s=a.slice().sort((x,y)=>x-y);return s[Math.floor(s.length/2)]};
   const H=Math.max(6,med(W.map(w=>w.h)));
@@ -724,6 +760,94 @@ function parseScheduleWords(words,today){
   });
   return {ws,people,warnings};
 }
+/* --- Smart scan: an AI model reads the photo (any store, any layout) --- */
+const AI_MODEL_DEFAULT='claude-sonnet-5-5';
+function normTimeStr(x){
+  x=String(x==null?'':x).trim();if(!x||x==='?')return '';
+  let m=x.match(/^(\d{1,2})(?::?(\d{2}))?\s*([apAP])\.?\s*[mM]?\.?$/);
+  if(m){let h=+m[1];const mi=+(m[2]||0);if(h<1||h>12||mi>59)return '';h=(h%12)+(m[3].toLowerCase()==='p'?12:0);return pad(h)+':'+pad(mi)}
+  m=x.match(/^(\d{1,2}):(\d{2})$/);
+  if(m){const h=+m[1],mi=+m[2];return h>23||mi>59?'':pad(h)+':'+pad(mi)}
+  return parseTimeTok(x)||'';
+}
+const shiftHours=a=>{let s=0;Object.keys(a).forEach(k=>a[k].forEach(x=>{if(!x.a||!x.b)return;let d=toMin(x.b)-toMin(x.a);if(d<=0)d+=1440;s+=d/60}));return s};
+function aiToScan(j,today){
+  today=today||new Date();
+  const DAYI={mon:0,tue:1,wed:2,thu:3,fri:4,sat:5,sun:6};
+  const dayIdx=v=>{const k=String(v||'').slice(0,3).toLowerCase();return k in DAYI?DAYI[k]:null};
+  const pickDate=(str,wi)=>{
+    const m=String(str||'').match(/(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?/);if(!m)return null;
+    const mo=+m[1],da=+m[2];let best=null,bd=1e18;
+    if(m[3]){const y=+m[3]<100?2000+ +m[3]:+m[3],dt=new Date(y,mo-1,da);return dt.getMonth()===mo-1?dt:null}
+    for(let o=-4;o<=1;o++){const dt=new Date(today.getFullYear()+o,mo-1,da);if(dt.getMonth()!==mo-1)continue;if(wi!=null&&wIdx(dt)!==wi)continue;const dd=Math.abs(dt-today);if(dd<bd){bd=dd;best=dt}}
+    return best;
+  };
+  let ref=null;
+  (j.days||[]).some(d=>{const dt=pickDate(d.date,dayIdx(d.label||d.day));if(dt){ref=dt;return true}return false});
+  if(!ref&&j.week_start&&/^\d{4}-\d{2}-\d{2}$/.test(j.week_start))ref=parseYmd(j.week_start);
+  if(!ref)return {err:'The smart scan could not find the dates of the week. Make sure the day headings are in the photo.'};
+  const ws=weekStartOf(ymd(ref)),people=[],warnings=[];
+  (j.people||[]).forEach(p=>{
+    const name=cleanPersonName(p.name);if(!name)return;
+    const s={};let unread=false;
+    (p.shifts||[]).forEach(x=>{
+      let k=dayIdx(x.day);
+      if(k==null&&x.date){const dt=pickDate(x.date,null);if(dt)k=wIdx(dt)}
+      if(k==null)return;
+      const a=normTimeStr(x.start),b=normTimeStr(x.end);
+      if(!a||!b)unread=true;
+      if(!a&&!b)return;
+      const r=String(x.role||'').replace(/[^A-Za-z0-9 \/&\-]/g,'').trim().slice(0,24);
+      const list=s[k]||(s[k]=[]);
+      if(!list.some(y=>y.a===a&&y.b===b))list.push({a,b,r});
+    });
+    Object.keys(s).forEach(k=>s[k].sort((x,y)=>toMin(x.a)-toMin(y.a)));
+    let flag='';
+    const pt=parseFloat(p.printed_total),hrs=shiftHours(s);
+    if(unread)flag='Some times could not be read. Check this person against the paper.';
+    else if(isFinite(pt)&&Math.abs(hrs-pt)>1)flag='The paper total is '+pt+' h but the shifts add up to '+hrs.toFixed(1)+' h. Check this person.';
+    people.push({name,s,flag});
+  });
+  if(!people.length)return {err:'The smart scan did not find any employees in that photo.'};
+  return {ws,people,warnings};
+}
+function parseAiReply(text,today){
+  const a=String(text||'').indexOf('{'),b=String(text||'').lastIndexOf('}');
+  if(a<0||b<a)return {err:'The smart scan did not return a schedule.'};
+  let j;try{j=JSON.parse(text.slice(a,b+1))}catch(e){return {err:'The smart scan answered in a format I could not read. Try again.'}}
+  return aiToScan(j,today);
+}
+function aiPrompt(n){
+  return 'You are reading a photo of a printed weekly employee work schedule from a restaurant. It can have any layout (usually one row per employee and one column per day).\n'+
+  (n>1?'The images are consecutive, slightly overlapping slices of ONE page from top to bottom. The day headings appear only in the first slice, and the columns line up across slices. Do not list a person twice.\n':'')+
+  'Today is '+ymd(new Date(NOW()))+'.\n'+
+  'Return ONLY one JSON object, with no other text, shaped like this:\n'+
+  '{"days":[{"label":"Mon","date":"11/30"}],"people":[{"name":"exactly as printed","printed_total":40.0,"shifts":[{"day":"Mon","start":"8:00a","end":"4:00p","role":"text printed under or beside the times, or empty"}]}]}\n'+
+  'Rules:\n- One entry per shift. A split shift (two rows or two time pairs in one day) is two shifts on that day.\n- List every person who has a name, even if they have no shifts (empty list). Skip blank rows.\n- Skip days marked OFF, Vacation, Scheduled or blank. Never invent a shift.\n- Copy names and times exactly as printed, keeping the a or p (AM or PM). If a time cannot be read, write "?" for it.\n- "days" lists the column headings with their printed dates; include a year only if one is printed.\n- "printed_total" is the hours number printed in the Total column for that person, or null if there is none.';
+}
+async function prepAiImages(file){
+  const img=await loadImg(file),w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+  const n=h>3400?3:h>1700?2:1,out=[],sliceH=h/n,over=n>1?sliceH*0.1:0;
+  for(let i=0;i<n;i++){
+    const y0=Math.max(0,i*sliceH-over),y1=Math.min(h,(i+1)*sliceH+over),sh=y1-y0,sc=Math.min(1,1568/Math.max(w,sh));
+    const cv=document.createElement('canvas');cv.width=Math.round(w*sc);cv.height=Math.round(sh*sc);
+    cv.getContext('2d').drawImage(img,0,y0,w,sh,0,0,cv.width,cv.height);
+    out.push(cv.toDataURL('image/jpeg',0.9).split(',')[1]);
+  }
+  return out;
+}
+async function aiScanSchedule(file){
+  const ai=S.ai;if(!ai||!ai.key)throw new Error('Smart scan is not set up');
+  const imgs=await prepAiImages(file);
+  const content=imgs.map(b=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:b}}));
+  content.push({type:'text',text:aiPrompt(imgs.length)});
+  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
+    headers:{'content-type':'application/json','x-api-key':ai.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:ai.model||AI_MODEL_DEFAULT,max_tokens:8000,messages:[{role:'user',content}]})});
+  if(!res.ok){let m='';try{const e=await res.json();m=(e.error&&e.error.message)||''}catch(e){}throw new Error('error '+res.status+(m?': '+m:''))}
+  const data=await res.json();
+  return parseAiReply((data.content||[]).filter(c=>c.type==='text').map(c=>c.text).join(''),new Date(NOW()));
+}
 function ocrWords(data){
   let a=(data&&data.words)||[];
   if(!a.length){a=[];((data&&data.blocks)||[]).forEach(b=>(b.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>(l.words||[]).forEach(w=>a.push(w)))))}
@@ -745,19 +869,32 @@ async function prepScheduleImage(file){
 }
 async function scanScheduleFile(file){
   const d=S.ui.sd;if(!d)return;
-  d.busy=true;d.msg='Preparing the photo…';render(true);
+  d.busy=true;d.raw='';render(true);
+  let out=null,engine='';
   try{
-    const cv=await prepScheduleImage(file);
-    d.msg='Loading the text reader (the first time takes a moment)…';render(true);
-    if(!window.Tesseract)await loadOcrScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
-    const worker=await window.Tesseract.createWorker('eng',1,{logger:m=>{if(m&&m.status==='recognizing text'){const p='Reading the schedule… '+Math.round(m.progress*100)+'%';if(d.msg!==p){d.msg=p;render(true)}}}});
-    try{await worker.setParameters({tessedit_pageseg_mode:'11',preserve_interword_spaces:'1'})}catch(e){}
-    const res=await worker.recognize(cv);
-    try{await worker.terminate()}catch(e){}
-    const out=parseScheduleWords(ocrWords(res.data),new Date(NOW()));
-    if(out.err)throw new Error(out.err);
+    if(S.ai&&S.ai.key){
+      d.msg='Smart scan is reading the schedule. This takes about 15 to 40 seconds…';render(true);
+      try{out=await aiScanSchedule(file);if(out.err)throw new Error(out.err);engine='smart'}
+      catch(e){out=null;d.msg='Smart scan did not work ('+((e&&e.message)||'unknown')+'). Using the basic reader instead…';render(true)}
+    }
+    if(!out){
+      d.msg=(d.msg&&d.msg.indexOf('Smart scan did not')===0?d.msg+' ':'')+'Preparing the photo…';render(true);
+      const cv=await prepScheduleImage(file);
+      d.msg='Loading the text reader (the first time takes a moment)…';render(true);
+      if(!window.Tesseract)await loadOcrScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+      const worker=await window.Tesseract.createWorker('eng',1,{logger:m=>{if(m&&m.status==='recognizing text'){const p='Reading the schedule… '+Math.round(m.progress*100)+'%';if(d.msg!==p){d.msg=p;render(true)}}}});
+      try{await worker.setParameters({tessedit_pageseg_mode:'11',preserve_interword_spaces:'1'})}catch(e){}
+      const res=await worker.recognize(cv);
+      try{await worker.terminate()}catch(e){}
+      const ow=ocrWords(res.data);
+      d.raw=rawLines(ow);
+      out=parseScheduleWords(ow,new Date(NOW()));
+      if(out.err)throw new Error(out.err);
+      engine='basic';
+    }
     mergeScan(d,out);
-    d.msg='Found '+out.people.length+' people for the week of '+fmtDay(out.ws)+'. Check the list and fix anything that looks wrong. '+(out.warnings||[]).join(' ');
+    const nsh=out.people.reduce((n,p)=>n+Object.keys(p.s).reduce((m,k)=>m+p.s[k].length,0),0),nfl=out.people.filter(p=>p.flag).length;
+    d.msg=(engine==='smart'?'Smart scan':'Basic reader')+' found '+out.people.length+' people and '+nsh+' shifts for the week of '+fmtDay(out.ws)+'. '+(nfl?nfl+' marked with a warning need a check. ':'')+'Compare each person with the paper before saving. '+(out.warnings||[]).join(' ')+(engine==='basic'&&nsh<out.people.length?' Only a few shifts were read, so the photo was probably too blurry, dark or at an angle. Retake it, or paste the schedule as text.':'');
   }catch(e){d.msg=(e&&e.message)||'Could not read that photo.'}
   d.busy=false;render(true);
 }
@@ -768,6 +905,7 @@ function mergeScan(d,out){
     const key=nameKey(p.name);let ex=d.people.find(x=>nameKey(x.name)===key);
     if(!ex){ex={name:p.name,u:matchUser(p.name,d.store),s:{}};d.people.push(ex)}
     Object.keys(p.s).forEach(k=>{ex.s[k]=p.s[k]});
+    if(p.flag)ex.flag=p.flag;
   });
   d.dirty=true;
 }
@@ -810,13 +948,15 @@ function sheetSched(){
   const staff=assignable(d.store),ws=d.ws&&/^\d{4}-\d{2}-\d{2}$/.test(d.ws)?weekStartOf(d.ws):null;
   const opts=sel=>'<option value="">Add as a new team member</option>'+staff.map(u=>'<option value="'+esc(u.id)+'"'+(sel===u.id?' selected':'')+'>'+esc(nameOf(u.id))+'</option>').join('');
   const dl=i=>ws?WDN[i]+' '+addDaysStr(ws,i).slice(5).replace('-','/'):WDN[i];
-  let h='<div class="card"><h4>Schedule photo</h4><p class="muted small">Take a photo of the printed schedule, flat and in good light, with the whole table in view. Use one photo per page; each page is added to the same week.</p>'+
+  let h='<div class="card"><h4>Schedule photo</h4><p class="muted small">Take a photo of the printed schedule, flat and in good light, with the whole table in view. Use one photo per page; each page is added to the same week.</p><p class="small" style="margin:0 0 8px"><b>'+(S.ai&&S.ai.key?'Smart scan is on.':'Basic reader.')+'</b> '+(S.ai&&S.ai.key?'':'For much better accuracy, ask the owner to turn on Smart scan (Admin tab).')+'</p>'+
     '<div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn primary" data-a="sd-scan" data-cam="1"'+(d.busy?' disabled':'')+'>Take photo</button><button class="btn" data-a="sd-scan" data-cam="0"'+(d.busy?' disabled':'')+'>Choose photo</button></div>'+
     (d.msg?'<div class="banner small" style="margin-top:10px">'+esc(d.msg)+'</div>':'')+'</div>';
   h+='<div class="card"><label class="f">Week starting (Monday)<input type="date" data-m="ui.sd.ws" value="'+esc(d.ws||'')+'"></label></div>';
+  h+='<div class="card"><h4>Paste or type the schedule</h4><p class="muted small">One line per person: <span class="mono">Name | Mon 8:00a-4:00p Shift Manager; Tue 3:30p-11:30p Kitchen</span></p><textarea rows="6" data-m="ui.sd.paste" aria-label="Schedule text" placeholder="Hasan, Md Ferdous | Tue 7:30p-10:30p Kitchen; Fri 4:30p-8:30p Kitchen">'+esc(d.paste||'')+'</textarea><div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><button class="btn primary" data-a="sd-paste" data-mode="replace">Use this text</button><button class="btn" data-a="sd-paste" data-mode="add">Add to the list</button></div></div>'+
+    (d.raw?'<details class="card"><summary>What the reader saw (to help fix a bad scan)</summary><textarea readonly rows="8" aria-label="Reader output">'+esc(d.raw)+'</textarea></details>':'');
   h+=d.people.map((p,i)=>{
     const shifts=[0,1,2,3,4,5,6].map(k=>(p.s[k]||[]).map((x,j)=>'<div class="row" style="gap:6px;margin-top:6px"><span class="small" style="width:62px">'+esc(dl(k))+'</span><input type="time" aria-label="Start" data-m="ui.sd.people.'+i+'.s.'+k+'.'+j+'.a" value="'+esc(x.a||'')+'"><input type="time" aria-label="End" data-m="ui.sd.people.'+i+'.s.'+k+'.'+j+'.b" value="'+esc(x.b||'')+'"><input class="grow" style="min-width:60px" placeholder="Role" aria-label="Role" data-m="ui.sd.people.'+i+'.s.'+k+'.'+j+'.r" value="'+esc(x.r||'')+'"><button class="btn small icon" data-a="sd-shift-rm" data-i="'+i+'" data-d="'+k+'" data-j="'+j+'" aria-label="Remove shift">✕</button></div>').join('')).join('');
-    return '<div class="card"><div class="row"><input class="grow" aria-label="Name" data-m="ui.sd.people.'+i+'.name" value="'+esc(p.name)+'"><button class="btn small danger icon" data-a="sd-rm" data-i="'+i+'" aria-label="Remove person">✕</button></div>'+
+    return '<div class="card">'+(p.flag?'<div class="banner warn small" style="margin-bottom:8px">⚠ '+esc(p.flag)+'</div>':'')+'<div class="row"><input class="grow" aria-label="Name" data-m="ui.sd.people.'+i+'.name" value="'+esc(p.name)+'"><button class="btn small danger icon" data-a="sd-rm" data-i="'+i+'" aria-label="Remove person">✕</button></div>'+
       '<label class="f">Team member<select data-m="ui.sd.people.'+i+'.u">'+opts(p.u)+'</select></label>'+(shifts||'<p class="muted small">No shifts this week.</p>')+
       '<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px"><span class="muted small">Add shift:</span>'+WDN.map((n,k)=>'<button class="btn small" data-a="sd-shift-add" data-i="'+i+'" data-d="'+k+'">'+n+'</button>').join('')+'</div></div>';
   }).join('');
@@ -1676,6 +1816,10 @@ function adminSettings(){
   const c=S.ui.cfgEdit||(S.ui.cfgEdit=clone(S.cfg));
   let h='<div class="card"><h4>Stores and departments</h4>'+c.stores.map((s,i)=>'<div class="grid"><div class="row"><input class="grow" data-m="ui.cfgEdit.stores.'+i+'.name" value="'+esc(s.name)+'" aria-label="Store name"><button class="btn small danger icon" data-a="cfg-store-rm" data-i="'+i+'" aria-label="Remove store"'+(c.stores.length<2?' disabled':'')+'>✕</button></div><label class="f">Departments (comma separated)<input data-m="ui.cfgEdit.deptsText.'+i+'" value="'+esc(s.depts.join(', '))+'"></label></div>').join('')+'<button class="btn small" data-a="cfg-store-add">+ Add store</button></div>';
   h+='<div class="card"><h4>Positions</h4><label class="f">Comma separated<input data-m="ui.cfgEdit.posText" value="'+esc(c.posText!=null?c.posText:c.positions.join(', '))+'"></label></div>';
+  h+='<div class="card"><h4>Smart schedule scan (AI)</h4><p class="muted small">Reads any printed schedule from a photo very accurately, for every store. It uses your own Anthropic API key and costs a few cents per page. Create a key at console.anthropic.com, add a little credit and set a low monthly spend limit. Managers\' phones can use the key, so do not reuse a key you use elsewhere.</p>'+
+    '<label class="f">API key<input type="password" data-m="ui.aiKey" autocomplete="off" placeholder="'+(S.ai&&S.ai.key?'Saved (ends '+esc(S.ai.key.slice(-4))+'). Type a new one to replace.':'sk-ant-...')+'"></label>'+
+    '<label class="f">Model<input data-m="ui.aiModel" autocomplete="off" value="'+esc(S.ui.aiModel!=null?S.ui.aiModel:((S.ai&&S.ai.model)||AI_MODEL_DEFAULT))+'"></label>'+
+    '<div class="row" style="gap:8px"><button class="btn primary" data-a="ai-save">Save</button>'+(S.ai&&S.ai.key?'<button class="btn danger" data-a="ai-clear">Remove key</button>':'')+'</div></div>';
   h+='<div class="card"><h4>Scoring rules</h4><div class="grid cols"><label class="f">Partial credit default (%)<input type="number" min="0" max="100" data-m="ui.cfgEdit.scoring.partialPct" value="'+esc(c.scoring.partialPct)+'"></label><label class="f">Points for late work (%)<input type="number" min="0" max="100" data-m="ui.cfgEdit.scoring.latePct" value="'+esc(c.scoring.latePct)+'"></label><label class="f">Grace period (minutes)<input type="number" min="0" data-m="ui.cfgEdit.scoring.graceMin" value="'+esc(c.scoring.graceMin)+'"></label></div><p class="muted small">Verified on time: full points. Late: the percentage above, unless a manager approves an exception. Rejected: none until verified. Excused: left out of eligible points.</p></div>';
   const sum=Number(c.kpi.completion)+Number(c.kpi.quality)+Number(c.kpi.safety)+Number(c.kpi.accountability);
   h+='<div class="card"><h4>Manager KPI weights</h4><div class="grid cols">'+[['completion','Employee task completion'],['quality','Operational quality'],['safety','Food safety and compliance'],['accountability','Team accountability']].map(x=>'<label class="f">'+x[1]+' (%)<input type="number" min="0" max="100" data-m="ui.cfgEdit.kpi.'+x[0]+'" value="'+esc(c.kpi[x[0]])+'"></label>').join('')+'</div><p class="muted small">Total '+sum+'%'+(sum!==100?'. Weights are scaled to 100% when scoring.':'.')+'</p></div>';
@@ -2010,6 +2154,19 @@ Object.assign(ACT,{
   'sd-shift-add':d=>{const p=S.ui.sd.people[Number(d.i)];(p.s[d.d]=p.s[d.d]||[]).push({a:'09:00',b:'17:00',r:''});S.ui.sd.dirty=true},
   'sd-shift-rm':d=>{const p=S.ui.sd.people[Number(d.i)];p.s[d.d].splice(Number(d.j),1);S.ui.sd.dirty=true},
   'sd-save':()=>{saveSched()},
+  'ai-save':()=>{
+    const k=(S.ui.aiKey||'').trim(),m=(S.ui.aiModel!=null?S.ui.aiModel:((S.ai&&S.ai.model)||'')).trim()||AI_MODEL_DEFAULT,key=k||(S.ai&&S.ai.key)||'';
+    if(!key){toast('Paste your API key first');return}
+    DB.doc('private/ai').set({key,model:m,by:S.me.id,ts:Date.now()}).then(()=>{S.ai={key,model:m};S.ui.aiKey='';S.ui.aiModel=null;toast('Smart scan saved');render(true)}).catch(()=>toast('Could not save. Publish the new firestore.rules first.'));
+  },
+  'ai-clear':()=>{DB.doc('private/ai').delete().then(()=>{S.ai=null;toast('Key removed');render(true)}).catch(()=>toast('Could not remove'))},
+  'sd-paste':d=>{
+    const sd=S.ui.sd,r=parseScheduleText(sd.paste);
+    if(!r.people.length){sd.msg='Nothing to read. Use one line per person: Name | Mon 8:00a-4:00p Role; Tue 3:30p-11:30p Role';return}
+    if(d.mode==='replace')sd.people=[];
+    r.people.forEach(p=>{const key=nameKey(p.name);let ex=sd.people.find(x=>nameKey(x.name)===key);if(!ex){ex={name:p.name,u:matchUser(p.name,sd.store),s:{}};sd.people.push(ex)}Object.keys(p.s).forEach(k=>{ex.s[k]=p.s[k]})});
+    sd.msg='Added '+r.people.length+' people.'+(r.errs.length?' Could not read: '+r.errs.slice(0,3).join('; '):'');sd.paste='';sd.dirty=true;
+  },
   'plan-auto':d=>{const p=S.plans[d.id];if(!p)return;distributePlan(d.id,p,S.ui.date,true).then(n=>{toast(n?n+' task'+(n===1?'':'s')+' assigned':'Nothing to assign');changed();render(true)}).catch(e=>toast('Could not assign: '+(e&&e.message||'try again')))},
   'plan-manual':d=>{const p=S.plans[d.id];if(!p||!tplById(p.proto.tpl)){toast('That checklist task no longer exists');return}
     openAssign([p.proto.tpl]);const a=S.ui.asg;a.date=S.ui.date;a.store=p.store;a.planId=d.id;a.rows[p.proto.tpl].pts=p.pts;a.rows[p.proto.tpl].due=p.due},
