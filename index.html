@@ -761,7 +761,7 @@ function parseScheduleWords(words,today){
   return {ws,people,warnings};
 }
 /* --- Smart scan: an AI model reads the photo (any store, any layout) --- */
-const AI_MODEL_DEFAULT='claude-sonnet-5-5';
+const AI_MODEL_DEFAULT='gemini-2.5-flash';
 function normTimeStr(x){
   x=String(x==null?'':x).trim();if(!x||x==='?')return '';
   let m=x.match(/^(\d{1,2})(?::?(\d{2}))?\s*([apAP])\.?\s*[mM]?\.?$/);
@@ -839,14 +839,16 @@ async function prepAiImages(file){
 async function aiScanSchedule(file){
   const ai=S.ai;if(!ai||!ai.key)throw new Error('Smart scan is not set up');
   const imgs=await prepAiImages(file);
-  const content=imgs.map(b=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:b}}));
-  content.push({type:'text',text:aiPrompt(imgs.length)});
-  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
-    headers:{'content-type':'application/json','x-api-key':ai.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-    body:JSON.stringify({model:ai.model||AI_MODEL_DEFAULT,max_tokens:8000,messages:[{role:'user',content}]})});
-  if(!res.ok){let m='';try{const e=await res.json();m=(e.error&&e.error.message)||''}catch(e){}throw new Error('error '+res.status+(m?': '+m:''))}
+  const parts=imgs.map(b=>({inline_data:{mime_type:'image/jpeg',data:b}}));
+  parts.push({text:aiPrompt(imgs.length)});
+  let model=String(ai.model||'').trim();if(!model||/^claude/i.test(model))model=AI_MODEL_DEFAULT;
+  const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent?key='+encodeURIComponent(ai.key),{method:'POST',
+    headers:{'content-type':'application/json'},
+    body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{temperature:0,maxOutputTokens:8000,responseMimeType:'application/json'}})});
+  if(!res.ok){let m='';try{const e=await res.json();m=(e.error&&e.error.message)||''}catch(e){}throw new Error('error '+res.status+(m?': '+m.slice(0,160):''))}
   const data=await res.json();
-  return parseAiReply((data.content||[]).filter(c=>c.type==='text').map(c=>c.text).join(''),new Date(NOW()));
+  const cand=(data.candidates||[])[0]||{};
+  return parseAiReply(((cand.content&&cand.content.parts)||[]).map(c=>c.text||'').join(''),new Date(NOW()));
 }
 function ocrWords(data){
   let a=(data&&data.words)||[];
@@ -1816,8 +1818,8 @@ function adminSettings(){
   const c=S.ui.cfgEdit||(S.ui.cfgEdit=clone(S.cfg));
   let h='<div class="card"><h4>Stores and departments</h4>'+c.stores.map((s,i)=>'<div class="grid"><div class="row"><input class="grow" data-m="ui.cfgEdit.stores.'+i+'.name" value="'+esc(s.name)+'" aria-label="Store name"><button class="btn small danger icon" data-a="cfg-store-rm" data-i="'+i+'" aria-label="Remove store"'+(c.stores.length<2?' disabled':'')+'>✕</button></div><label class="f">Departments (comma separated)<input data-m="ui.cfgEdit.deptsText.'+i+'" value="'+esc(s.depts.join(', '))+'"></label></div>').join('')+'<button class="btn small" data-a="cfg-store-add">+ Add store</button></div>';
   h+='<div class="card"><h4>Positions</h4><label class="f">Comma separated<input data-m="ui.cfgEdit.posText" value="'+esc(c.posText!=null?c.posText:c.positions.join(', '))+'"></label></div>';
-  h+='<div class="card"><h4>Smart schedule scan (AI)</h4><p class="muted small">Reads any printed schedule from a photo very accurately, for every store. It uses your own Anthropic API key and costs a few cents per page. Create a key at console.anthropic.com, add a little credit and set a low monthly spend limit. Managers\' phones can use the key, so do not reuse a key you use elsewhere.</p>'+
-    '<label class="f">API key<input type="password" data-m="ui.aiKey" autocomplete="off" placeholder="'+(S.ai&&S.ai.key?'Saved (ends '+esc(S.ai.key.slice(-4))+'). Type a new one to replace.':'sk-ant-...')+'"></label>'+
+  h+='<div class="card"><h4>Smart schedule scan (AI)</h4><p class="muted small">Reads any printed schedule from a photo, for every store. It uses a free Google Gemini key: go to aistudio.google.com, sign in with a Google account, tap Get API key and create one. No payment is needed. Managers\' phones can use the key, so use a key made only for this app. Free keys may send the photo to Google, which has names and shift times only.</p>'+
+    '<label class="f">API key<input type="password" data-m="ui.aiKey" autocomplete="off" placeholder="'+(S.ai&&S.ai.key?'Saved (ends '+esc(S.ai.key.slice(-4))+'). Type a new one to replace.':'AIza...')+'"></label>'+
     '<label class="f">Model<input data-m="ui.aiModel" autocomplete="off" value="'+esc(S.ui.aiModel!=null?S.ui.aiModel:((S.ai&&S.ai.model)||AI_MODEL_DEFAULT))+'"></label>'+
     '<div class="row" style="gap:8px"><button class="btn primary" data-a="ai-save">Save</button>'+(S.ai&&S.ai.key?'<button class="btn danger" data-a="ai-clear">Remove key</button>':'')+'</div></div>';
   h+='<div class="card"><h4>Scoring rules</h4><div class="grid cols"><label class="f">Partial credit default (%)<input type="number" min="0" max="100" data-m="ui.cfgEdit.scoring.partialPct" value="'+esc(c.scoring.partialPct)+'"></label><label class="f">Points for late work (%)<input type="number" min="0" max="100" data-m="ui.cfgEdit.scoring.latePct" value="'+esc(c.scoring.latePct)+'"></label><label class="f">Grace period (minutes)<input type="number" min="0" data-m="ui.cfgEdit.scoring.graceMin" value="'+esc(c.scoring.graceMin)+'"></label></div><p class="muted small">Verified on time: full points. Late: the percentage above, unless a manager approves an exception. Rejected: none until verified. Excused: left out of eligible points.</p></div>';
